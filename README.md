@@ -10,7 +10,7 @@ MSU Lift Tracker is an Android app that helps MSU sports teams track strength tr
 
 The goal is to show who is strongest, who needs more work, and how each athlete is progressing.
 
-**Status:** Beta (Beta Demo build, October 2026). The Android project lives in [`App-0.11.0/`](App-0.11.0/).
+**Status:** Version 0.15.0 (November 2026). An iOS version is in progress. The Android project lives in [`App-0.15.0/`](App-0.15.0/).
 
 ## Who it's for
 
@@ -27,26 +27,27 @@ The goal is to show who is strongest, who needs more work, and how each athlete 
 **Client:** MSU Football Strength & Conditioning staff
 **Product Advisor:** Daniel DeFrance
 
-This is a 16-week, two-person capstone project. Sprint records are in [`docs & agile/Sprints/`](docs%20%26%20agile/Sprints/).
+This is a 16-week, two-person capstone project. Sprint records are in [`agile/`](agile/README.md).
 
 ## Documentation
 
 | Guide | For | Link |
 |---|---|---|
-| **User Guide** | People using the app: getting started, logging lifts, fixing problems | [Published site](https://423f26.github.io/project4/) · [source](docs/user.html) |
+| **User Guide** | People using the app: getting started, logging lifts, fixing problems | [Published site](https://423f26.github.io/project4/) · [source](docs/Documentation/cat-pack-user-documentation.html) |
 | **Developer Guide** | Developers: setup, build and run, code tour, testing, troubleshooting | [docs/developer.md](docs/developer.md) |
-| Sprint records | Backlogs, burndown charts, timesheets | [docs & agile/Sprints/](docs%20%26%20agile/Sprints/) |
-| Code reviews | Bug Check and Security Review reports for v0.5.0 | [docs & agile/Sprints/sprint 3/](docs%20%26%20agile/Sprints/sprint%203/) |
+| Sprint records | Backlogs, burndown charts, timesheets | [agile/](agile/README.md) |
+| Capstone portfolio | Final ESOF 423 portfolio | [docs/PORTFOLIO.md](docs/PORTFOLIO.md) |
+| Code reviews | Bug Check and Security Review reports for v0.5.0 | [agile/Sprints/sprint 3/](agile/Sprints/sprint%203/) |
 
 ## Working build
 
 There's **no packaged build** yet: no Play Store listing and no release APK. You build the app from source and install it on an emulator or an Android phone (Android 7.0 or newer).
 
 1. **Install the tools:** Android Studio (a release that supports Android Gradle Plugin 9.4.1), Android SDK Platform 37, and Git. Gradle downloads JDK 25 and every library on the first sync.
-2. **Clone and open:** clone this repo, then in Android Studio choose **File → Open** and select the **`App-0.11.0`** folder. Don't select the repo root.
+2. **Clone and open:** clone this repo, then in Android Studio choose **File → Open** and select the **`App-0.15.0`** folder. Don't select the repo root.
 3. **Run:** pick the **app** run configuration and a device, then click **Run**.
 
-From the command line, run this inside `App-0.11.0`:
+From the command line, run this inside `App-0.15.0`:
 
 ```powershell
 .\gradlew.bat installDebug
@@ -73,7 +74,7 @@ Full instructions are in the [Developer Guide](docs/developer.md#set-up), and so
 - **Bugs:** what you did, what you expected, what happened, and your device or emulator with its Android version. Add a screenshot if you can.
 - **New work:** what it's for, and how we'll know it's done.
 
-Label the issue `bug` or `enhancement`. Items we plan to do also go into the sprint's Product Backlog in `docs & agile/Sprints/`.
+Label the issue `bug` or `enhancement`. Items we plan to do also go into the sprint's Product Backlog in `agile/Sprints/`.
 
 ### Make a change
 
@@ -86,7 +87,7 @@ Label the issue `bug` or `enhancement`. Items we plan to do also go into the spr
    ```
 
 2. **Commit in small steps** with messages that say what changed, for example `Fix chart line color in Daylight theme`. Never commit `local.properties`, keystores, passwords, or Gradle output folders (`build/`, `.gradle/`, `caches/`, `daemon/`).
-3. **Run the required checks** from `App-0.11.0`:
+3. **Run the required checks** from `App-0.15.0`:
 
    ```powershell
    .\gradlew.bat assembleDebug
@@ -117,9 +118,9 @@ Label the issue `bug` or `enhancement`. Items we plan to do also go into the spr
 ## Repository layout
 
 ```text
-App-0.11.0/       Android project (open this in Android Studio)
-docs/            developer.md and user.html
-docs & agile/    sprint records and earlier documentation
+App-0.15.0/       Android project (open this in Android Studio)
+docs/            developer guide, user guide, portfolio, privacy policy
+agile/           sprint records (goals, backlogs, burndown charts, timesheets)
 Agents/          prompts for the team's AI review agents
 index.html       GitHub Pages homepage
 ```
