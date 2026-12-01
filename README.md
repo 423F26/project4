@@ -91,7 +91,7 @@ Full setup, and fixes for common problems, are in the [Developer Guide](docs/dev
 | Name | Role |
 |---|---|
 | **Gaige Bache** | Developer: back end, data and Firebase |
-| **Garrett Miller** | Developer: front end, documentation and releases; Scrum Master |
+| **Garrett Miller** | Developer: front end, back end, documentation and releases; Scrum Master |
 
 This is a 16-week, two-person capstone built with Scrum in two-week sprints. See the [sprint records](agile/README.md).
 
