@@ -36,6 +36,8 @@ import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.roundToInt
 
+
+
 /**
  * A logged workout's checklist: tap an exercise to check it off, or Log set to record the weight
  * (which also goes on the Log tab's chart, dated on the workout's day). The date can be changed,
@@ -69,9 +71,13 @@ class WorkoutSessionActivity : AppCompatActivity() {
         binding.moreButton.setOnClickListener { showMenu(it) }
         binding.dateButton.setOnClickListener { pickDay() }
         binding.addExerciseButton.setOnClickListener { addExercise() }
-        binding.markAllButton.setOnClickListener {
+        //TODO: Finish complete button
+        binding.completeButton.setOnClickListener {
             val current = session ?: return@setOnClickListener
-            viewModel.markAll(!current.isComplete)
+            if(!current.isComplete) {
+                viewModel.complete(!current.isComplete)
+            }
+            finish()
         }
 
         viewModel.athlete.observe(this) { loaded ->
@@ -114,7 +120,7 @@ class WorkoutSessionActivity : AppCompatActivity() {
         binding.notesText.isVisible = current.notes.isNotBlank()
 
         binding.editButtons.isVisible = canEdit
-        binding.markAllButton.text = if (current.isComplete) "Clear checks" else "Mark all done"
+        binding.completeButton.text = if (current.isComplete) "Complete" else "Mark all done"
         binding.moreButton.isVisible = canEdit
         binding.readOnlyNote.isVisible = !canEdit
         binding.readOnlyNote.text = athlete?.let { "Only coaches and ${it.name.firstName()} can check off this workout." }

@@ -102,7 +102,7 @@ class WorkoutSessionViewModel(application: Application) : AndroidViewModel(appli
 
     fun toggle(index: Int) = save { it.toggled(index) }
 
-    fun markAll(done: Boolean) = save { it.allMarked(done) }
+    fun complete(done: Boolean) = save { it.allMarked(done) }
 
     fun changeDay(day: Long) = save { it.copy(day = day) }
 

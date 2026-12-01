@@ -173,12 +173,12 @@
                     app:iconSize="18dp" />
 
                 <com.google.android.material.button.MaterialButton
-                    android:id="@+id/markAllButton"
+                    android:id="@+id/completeButton"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
                     android:layout_weight="1"
-                    android:text="Mark all done"
+                    android:text="Complete"
                     android:textColor="?attr/colorOnPrimary"
                     app:backgroundTint="?attr/colorPrimary"
                     app:icon="@drawable/ic_check"
