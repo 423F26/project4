@@ -4,7 +4,7 @@ Collected at Sprint Planning, at the start of the sprint.
 
 | | |
 |---|---|
-| **Sprint** | Sprint 1 of 8 (16-week capstone, 2-week sprints) |
+| **Sprint** | Sprint 1 of 7 (16-week capstone, 2-week sprints) |
 | **Sprint Dates** | 9/9/2026 – 9/18/2026 |
 | **Team** | Gaige Bache, Garrett Miller |
 | **Product Advisor** | Daniel DeFrance |
