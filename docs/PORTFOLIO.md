@@ -224,6 +224,7 @@ The technical documents for CatPack are in this `docs/` folder and are published
 |---|---|---|
 | **Developer Guide** | Developers joining the project: setup, build and run, code tour, testing, troubleshooting | [docs/developer.md](developer.md) |
 | **User Guide** | Coaches and athletes: getting started, logging lifts, leaderboards, workouts, fixing problems | [docs/Documentation/cat-pack-user-documentation.html](Documentation/cat-pack-user-documentation.html) |
+| Admin & Firebase Setup | Admins and the team: approving coaches, staff accounts, signing keys, security rules, where data lives | [docs/admin-setup.md](admin-setup.md) |
 | Architecture | Tech stack, packages, layers and data flow, theming | [Codebase/Architecture.md](Documentation/Codebase/Architecture.md) |
 | Database | Schema, migrations and data rules | [Codebase/Database.md](Documentation/Codebase/Database.md) |
 | User Experience | Each screen and how it behaves | [Codebase/User Experience.md](Documentation/Codebase/User%20Experience.md) |
