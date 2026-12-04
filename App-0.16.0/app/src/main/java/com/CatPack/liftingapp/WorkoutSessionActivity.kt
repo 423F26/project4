@@ -13,7 +13,12 @@ import androidx.lifecycle.ViewModelProvider
 import com.example.liftingapp.data.Athlete
 import com.example.liftingapp.data.CloudErrors
 import com.example.liftingapp.data.DAY_MS
+import com.example.liftingapp.data.LoggedSet
 import com.example.liftingapp.data.SessionExercise
+import com.example.liftingapp.data.describe
+import com.example.liftingapp.databinding.ItemLoggedSetBinding
+import com.example.liftingapp.ui.DistanceUnits
+import kotlin.math.abs
 import com.example.liftingapp.data.Strength
 import com.example.liftingapp.data.WorkoutExercise
 import com.example.liftingapp.data.WorkoutSession
@@ -26,6 +31,7 @@ import com.example.liftingapp.ui.showExerciseDialog
 import com.example.liftingapp.ui.showLogSetDialog
 import com.example.liftingapp.ui.showLogCardioDialog
 import com.example.liftingapp.data.Cardio
+import com.example.liftingapp.ui.setText
 import com.example.liftingapp.ui.wholeLb
 import com.google.android.material.datepicker.MaterialDatePicker
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -40,7 +46,8 @@ import kotlin.math.roundToInt
 
 /**
  * A logged workout's checklist: tap an exercise to check it off, or Log set to record the weight
- * (which also goes on the Log tab's chart, dated on the workout's day). The date can be changed,
+ * (which also goes on the Log tab's chart, dated on the workout's day). Each logged set shows as a
+ * bubble under its exercise; its pencil edits or deletes that set (chart included). The date can be changed,
  * exercises added, and the whole thing marked done or deleted. Opened from the Log tab's workout
  * log and right after logging a workout.
  */
@@ -139,8 +146,10 @@ class WorkoutSessionActivity : AppCompatActivity() {
             row.prescription.text = WorkoutShare.prescription(exercise.asWorkoutExercise(), times = " × ")
             row.cue.text = exercise.notes
             row.cue.isVisible = exercise.notes.isNotBlank()
+            // Sets logged by older versions only have the text line; newer ones each get a bubble.
             row.result.text = "Logged: ${exercise.result}"
-            row.result.isVisible = exercise.result.isNotBlank()
+            row.result.isVisible = exercise.loggedSets.isEmpty() && exercise.result.isNotBlank()
+            renderSets(row, index, exercise, canEdit)
             row.check.isChecked = exercise.done
             row.check.isEnabled = canEdit
             row.check.contentDescription = "${exercise.name}, ${if (exercise.done) "done" else "not done"}"
@@ -160,6 +169,67 @@ class WorkoutSessionActivity : AppCompatActivity() {
         }
     }
 
+    /** One bubble per logged set under the exercise: "Set 1  225 × 5" with an edit pencil on the right. */
+    private fun renderSets(row: ItemSessionExerciseBinding, index: Int, exercise: SessionExercise, canEdit: Boolean) {
+        val list = row.setList
+        list.removeAllViews()
+        list.isVisible = exercise.loggedSets.isNotEmpty()
+        val unit = DistanceUnits.current(this)
+        exercise.loggedSets.forEachIndexed { setIndex, set ->
+            val bubble = ItemLoggedSetBinding.inflate(layoutInflater, list, false)
+            val number = setIndex + 1
+            bubble.setNumber.text = "Set $number"
+            bubble.setText.text = set.describe(unit)
+            bubble.editButton.isVisible = canEdit
+            bubble.editButton.contentDescription = "Edit set $number of ${exercise.name}"
+            TooltipCompat.setTooltipText(bubble.editButton, "Edit set $number")
+            if (canEdit) {
+                bubble.editButton.setOnClickListener { editSet(index, setIndex, exercise, set) }
+                bubble.root.setOnClickListener { editSet(index, setIndex, exercise, set) }
+            }
+            list.addView(bubble.root)
+        }
+    }
+
+    /** The pencil on a set's bubble: the log dialog, filled in with the set, with Save and Delete. */
+    private fun editSet(index: Int, setIndex: Int, exercise: SessionExercise, set: LoggedSet) {
+        val who = athlete ?: return
+        val unit = DistanceUnits.current(this)
+        val subtitle = "Set ${setIndex + 1}"
+        val onDelete = { deleteSet(index, setIndex, exercise) }
+        if (set.isCardio) {
+            showLogCardioDialog(this, who, exercise.name, initial = set.toLift(who.id), subtitle = subtitle, onDelete = onDelete) { meters, seconds, chosen ->
+                // Compare to the centimeter: re-saving an untouched distance in the other unit isn't a change.
+                if (abs(meters - set.distanceMeters) < 0.01 && seconds == set.durationSeconds) return@showLogCardioDialog
+                val changed = set.copy(distanceMeters = meters, durationSeconds = seconds)
+                val original = viewModel.editSet(index, setIndex, changed, chosen) ?: return@showLogCardioDialog
+                showUndo("Set ${setIndex + 1} changed to ${changed.describe(chosen)}") {
+                    viewModel.editSet(index, setIndex, original, chosen)
+                }
+            }
+            return
+        }
+        showLogSetDialog(this, who, exercise.name, initial = set.toLift(who.id), subtitle = subtitle, onDelete = onDelete) { weight, reps ->
+            val changed = set.copy(weight = weight, reps = reps)
+            val original = viewModel.editSet(index, setIndex, changed, unit) ?: return@showLogSetDialog
+            showUndo("Set ${setIndex + 1} changed to ${changed.describe(unit)}") {
+                viewModel.editSet(index, setIndex, original, unit)
+            }
+        }
+    }
+
+    private fun deleteSet(index: Int, setIndex: Int, exercise: SessionExercise) {
+        val unit = DistanceUnits.current(this)
+        val removed = viewModel.deleteSet(index, setIndex, unit) ?: return
+        showUndo("Deleted set ${setIndex + 1} of ${exercise.name}") {
+            viewModel.restoreSet(index, setIndex, removed, unit)
+        }
+    }
+
+    private fun showUndo(message: String, undo: () -> Unit) {
+        Snackbar.make(binding.root, message, Snackbar.LENGTH_LONG).setAction("Undo") { undo() }.show()
+    }
+
     private fun logSet(index: Int, exercise: SessionExercise) {
         val who = athlete ?: return
         val prescription = WorkoutShare.prescription(exercise.asWorkoutExercise(), times = " × ")
@@ -172,10 +242,13 @@ class WorkoutSessionActivity : AppCompatActivity() {
         }
         showLogSetDialog(this, who, exercise.name, subtitle = "Today's plan: $prescription") { weight, reps ->
             val newBest = viewModel.logSet(index, weight, reps)
-            val logged = "Logged ${exercise.name} ${weight.formatWeight()} × $reps for ${who.name.firstName()}"
+            val logged = "Logged ${exercise.name} ${setText(weight, reps)} for ${who.name.firstName()}"
             showMessage(
-                if (newBest) "$logged. New projected best: ${Strength.estimatedOneRepMax(weight, reps).wholeLb()} lb, now on the chart."
-                else logged
+                when {
+                    !newBest -> logged
+                    weight <= 0f -> "$logged. New best: $reps reps, now on the chart."
+                    else -> "$logged. New projected best: ${Strength.estimatedOneRepMax(weight, reps).wholeLb()} lb, now on the chart."
+                }
             )
         }
     }
@@ -241,7 +314,6 @@ class WorkoutSessionActivity : AppCompatActivity() {
 
     private fun SessionExercise.asWorkoutExercise() = WorkoutExercise(name = name, sets = sets, reps = reps, load = load, notes = notes)
 
-    private fun Float.formatWeight(): String = if (this % 1f == 0f) toInt().toString() else String.format(Locale.US, "%.1f", this)
 
     private fun dayFormat(pattern: String) =
         SimpleDateFormat(pattern, Locale.getDefault()).apply { timeZone = TimeZone.getTimeZone("UTC") }

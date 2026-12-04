@@ -76,27 +76,59 @@ fun WorkoutSession.toggled(index: Int): WorkoutSession {
 /** Checks off every exercise (or clears them all when [done] is false). */
 fun WorkoutSession.allMarked(done: Boolean): WorkoutSession = copy(exercises = exercises.map { it.copy(done = done) })
 
-/** Records a set logged from exercise [index] and checks the exercise off. */
-fun WorkoutSession.withLoggedSet(index: Int, weight: Float, reps: Int): WorkoutSession =
-    withLoggedResult(index, formatSet(weight, reps))
-
 /**
- * Records a cardio set logged from exercise [index] ("3.1 mi in 24:10 (7:48 /mi)", in the unit the
- * person had picked; the set itself is saved in meters and seconds) and checks the exercise off.
+ * Records a set logged from exercise [index] (a new bubble) and checks the exercise off. Its text
+ * is added to the exercise's result line too; cardio reads in [unit] there ("3.1 mi in 24:10").
  */
-fun WorkoutSession.withLoggedCardio(index: Int, meters: Double, seconds: Long, unit: DistanceUnit): WorkoutSession =
-    withLoggedResult(index, Cardio.describe(meters, seconds, unit))
+fun WorkoutSession.withLoggedSet(index: Int, set: LoggedSet, unit: DistanceUnit = DistanceUnit.MILES): WorkoutSession =
+    withExercise(index) { exercise ->
+        val text = set.describe(unit)
+        exercise.copy(
+            done = true,
+            loggedSets = exercise.loggedSets + set,
+            result = if (exercise.result.isBlank()) text else "${exercise.result}, $text"
+        )
+    }
 
-private fun WorkoutSession.withLoggedResult(index: Int, set: String): WorkoutSession {
+/** Replaces set [setIndex] of exercise [index] with [set] (an edit) and rebuilds the result line. */
+fun WorkoutSession.withEditedSet(index: Int, setIndex: Int, set: LoggedSet, unit: DistanceUnit = DistanceUnit.MILES): WorkoutSession =
+    withExercise(index) { exercise ->
+        if (setIndex !in exercise.loggedSets.indices) return@withExercise exercise
+        exercise.withSets(exercise.loggedSets.toMutableList().also { it[setIndex] = set }, unit)
+    }
+
+/** Takes set [setIndex] off exercise [index] and rebuilds the result line. The check mark stays as it was. */
+fun WorkoutSession.withoutSet(index: Int, setIndex: Int, unit: DistanceUnit = DistanceUnit.MILES): WorkoutSession =
+    withExercise(index) { exercise ->
+        if (setIndex !in exercise.loggedSets.indices) return@withExercise exercise
+        exercise.withSets(exercise.loggedSets.filterIndexed { i, _ -> i != setIndex }, unit)
+    }
+
+/** Puts a deleted set back at [setIndex] of exercise [index] (Undo) and rebuilds the result line. */
+fun WorkoutSession.withRestoredSet(index: Int, setIndex: Int, set: LoggedSet, unit: DistanceUnit = DistanceUnit.MILES): WorkoutSession =
+    withExercise(index) { exercise ->
+        val sets = exercise.loggedSets.toMutableList()
+        sets.add(setIndex.coerceIn(0, sets.size), set)
+        exercise.withSets(sets, unit)
+    }
+
+/** A logged set as it reads on its bubble and in the result line: "225 × 5", "BW × 12" or "3.1 mi in 24:10 (7:48 /mi)". */
+fun LoggedSet.describe(unit: DistanceUnit): String =
+    if (isCardio) Cardio.describe(distanceMeters, durationSeconds, unit) else formatSet(weight, reps)
+
+private fun SessionExercise.withSets(sets: List<LoggedSet>, unit: DistanceUnit) =
+    copy(loggedSets = sets, result = sets.joinToString(", ") { it.describe(unit) })
+
+private fun WorkoutSession.withExercise(index: Int, change: (SessionExercise) -> SessionExercise): WorkoutSession {
     if (index !in exercises.indices) return this
     val updated = exercises.toMutableList()
-    val exercise = updated[index]
-    updated[index] = exercise.copy(done = true, result = if (exercise.result.isBlank()) set else "${exercise.result}, $set")
+    updated[index] = change(updated[index])
     return copy(exercises = updated)
 }
 
-/** "225 × 5", "227.5 × 3". Same number style as the rest of the app. */
+/** "225 × 5", "227.5 × 3", or "BW × 12" for a bodyweight set with no added weight. Same number style as the rest of the app. */
 fun formatSet(weight: Float, reps: Int): String {
+    if (weight <= 0f) return "BW × $reps"
     val w = if (weight % 1f == 0f) weight.toInt().toString() else String.format(Locale.US, "%.1f", weight)
     return "$w × $reps"
 }

@@ -166,9 +166,46 @@ data class SessionExercise(
     val load: String = "",
     val notes: String = "",
     val done: Boolean = false,
-    /** Sets logged from this workout, e.g. "225 × 5, 235 × 3". Blank until one is logged. */
-    val result: String = ""
+    /**
+     * Sets logged from this workout, e.g. "225 × 5, 235 × 3". Blank until one is logged. Kept in step
+     * with [loggedSets] (it's rebuilt from them) for older app versions that only read this text.
+     */
+    val result: String = "",
+    /**
+     * Each set logged from this workout (0.16+), shown as a bubble that can be edited. Workouts logged
+     * by older versions only have [result].
+     */
+    val loggedSets: List<LoggedSet> = emptyList()
 )
+
+/**
+ * One set logged from a workout. [liftId] is the set's document in the athlete's lifts, so editing
+ * it here also changes it on the Log tab's chart. [exercise] is the name it was saved under.
+ * A cardio set has a distance and a time instead of weight × reps (like LiftEntry).
+ */
+data class LoggedSet(
+    val liftId: String,
+    val exercise: String,
+    val weight: Float,
+    val reps: Int,
+    val date: Long,
+    val isCardio: Boolean = false,
+    val distanceMeters: Double = 0.0,
+    val durationSeconds: Long = 0L
+) {
+    /** The set as it's stored in the athlete's lifts. */
+    fun toLift(athleteId: String): LiftEntry = LiftEntry(
+        id = liftId, athleteId = athleteId, exercise = exercise, weight = weight, reps = reps, date = date,
+        isCardio = isCardio, distanceMeters = distanceMeters, durationSeconds = durationSeconds
+    )
+
+    companion object {
+        fun of(entry: LiftEntry): LoggedSet = LoggedSet(
+            liftId = entry.id, exercise = entry.exercise, weight = entry.weight, reps = entry.reps, date = entry.date,
+            isCardio = entry.isCardio, distanceMeters = entry.distanceMeters, durationSeconds = entry.durationSeconds
+        )
+    }
+}
 
 /**
  * A workout an athlete did (or plans to do) on a given day, made from a workout on the Workouts

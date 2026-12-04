@@ -183,7 +183,7 @@ class LiftRepository(val scope: Scope, val uid: String) {
         val athlete = snapshot.toAthlete()
         val candidate = Strength.bestOf(listOf(entry), athlete.bodyWeightLb) ?: return@withLock
         val current = athlete.bests[entry.exercise]
-        if (current == null || candidate.e1rm > current.e1rm) {
+        if (Strength.beats(candidate.weight, candidate.reps, current)) {
             athleteRef.update(FieldPath.of("bests", entry.exercise), candidate.toMap()).orReport("update the best set")
             syncBoardEntry(entry.athleteId)
         }

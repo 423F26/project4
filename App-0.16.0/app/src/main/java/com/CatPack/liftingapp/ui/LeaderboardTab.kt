@@ -213,11 +213,11 @@ private class LeaderboardAdapter(
         b.name.text = if (row.positionGroup.isBlank()) row.name else "${row.name} (${row.positionGroup})"
         b.youBadge.isVisible = row.isMine
         val hasBodyWeight = row.bodyWeightLb > 0f
-        b.detail.text = "Best set ${row.best.weight.lb()} × ${row.best.reps}" +
+        b.detail.text = "Best set ${setText(row.best.weight, row.best.reps)}" +
             if (hasBodyWeight) " · BW ${row.bodyWeightLb.lb()} lb" else " · No body weight yet"
         b.value.text = when (rankBy) {
-            RankBy.ESTIMATED_MAX -> "${row.estimatedMax.wholeLb()} lb"
-            RankBy.POUND_FOR_POUND -> if (hasBodyWeight) row.poundForPound.timesBodyWeight() else "—"
+            RankBy.ESTIMATED_MAX -> row.best.maxText()
+            RankBy.POUND_FOR_POUND -> if (hasBodyWeight && row.poundForPound > 0f) row.poundForPound.timesBodyWeight() else "—"
         }
 
         // Tap anyone to see their profile (picture, weight, followers, max lifts).

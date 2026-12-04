@@ -49,11 +49,31 @@ class WorkoutLogTest {
         assertTrue(s.toggled(1).exercises[1].done)
         assertFalse(s.toggled(1).toggled(1).exercises[1].done)
         assertTrue(s.allMarked(true).isComplete)
-        val logged = s.withLoggedSet(0, 225f, 5).withLoggedSet(0, 227.5f, 3)
+        val logged = s.withLoggedSet(0, set("a", 225f, 5)).withLoggedSet(0, set("b", 227.5f, 3))
         assertTrue(logged.exercises[0].done)
         assertEquals("225 × 5, 227.5 × 3", logged.exercises[0].result)
+        assertEquals(listOf("a", "b"), logged.exercises[0].loggedSets.map { it.liftId })
         assertEquals(s, s.toggled(99))   // out of range does nothing
     }
+
+    @Test
+    fun loggedSetsCanBeEditedAndRemoved() {
+        val logged = session("s", 1, done = 0)
+            .withLoggedSet(0, set("a", 225f, 5)).withLoggedSet(0, set("b", 0f, 12))
+        assertEquals("225 × 5, BW × 12", logged.exercises[0].result)
+
+        val edited = logged.withEditedSet(0, 0, set("a", 235f, 4))
+        assertEquals("235 × 4, BW × 12", edited.exercises[0].result)
+        assertEquals("a", edited.exercises[0].loggedSets[0].liftId)
+
+        val removed = edited.withoutSet(0, 1)
+        assertEquals("235 × 4", removed.exercises[0].result)
+        assertTrue(removed.exercises[0].done)               // the check mark stays
+        assertEquals(edited, edited.withEditedSet(0, 9, set("x", 1f, 1)))   // out of range does nothing
+    }
+
+    private fun set(id: String, weight: Float, reps: Int) =
+        LoggedSet(liftId = id, exercise = "Bench", weight = weight, reps = reps, date = 0L)
 
     @Test
     fun anEmptyWorkoutIsNeverComplete() {

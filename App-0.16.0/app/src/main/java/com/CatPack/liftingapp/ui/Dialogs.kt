@@ -32,6 +32,9 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
  *
  * Pass [initial] to edit an existing set instead: the fields start filled in with its weight and reps.
  * [subtitle] adds a line under the title, e.g. the workout's prescription when logging from a workout.
+ *
+ * For bodyweight exercises (pull-ups, push-ups, dips, ... see Strength.isBodyweight) the weight is
+ * optional: blank means no added weight and is saved as 0; a number is the weight added (vest, belt).
  */
 fun showLogSetDialog(
     context: Context,
@@ -39,12 +42,18 @@ fun showLogSetDialog(
     exercise: String,
     initial: LiftEntry? = null,
     subtitle: String? = null,
+    onDelete: (() -> Unit)? = null,
     onSave: (weight: Float, reps: Int) -> Unit
 ) {
     val b = DialogLogSetBinding.inflate(LayoutInflater.from(context))
     b.repsLayout.helperText = "1–$MAX_REPS"
+    val bodyweight = Strength.isBodyweight(exercise)
+    if (bodyweight) {
+        b.weightLayout.hint = "Added weight (lb, optional)"
+        b.weightLayout.helperText = "Leave blank for body weight only"
+    }
     if (initial != null) {
-        b.weightInput.setText(initial.weight.lb())
+        if (initial.weight > 0f || !bodyweight) b.weightInput.setText(initial.weight.lb())
         b.repsInput.setText(initial.reps.toString())
     }
 
@@ -54,11 +63,13 @@ fun showLogSetDialog(
         .setView(b.root)
         .setPositiveButton("Save", null)   // click handled below so invalid input doesn't close the dialog
         .setNegativeButton("Cancel", null)
+        .apply { if (onDelete != null) setNeutralButton("Delete") { _, _ -> onDelete() } }
         .show()
     val save = dialog.getButton(DialogInterface.BUTTON_POSITIVE)
 
     fun parsed(): Pair<Float, Int>? {
-        val weight = b.weightInput.text?.toString()?.toFloatOrNull()?.takeIf { it > 0f }
+        val weightText = b.weightInput.text?.toString()?.trim().orEmpty()
+        val weight = if (bodyweight && weightText.isEmpty()) 0f else weightText.toFloatOrNull()?.takeIf { it > 0f }
         val reps = b.repsInput.text?.toString()?.toIntOrNull()?.takeIf { it in 1..MAX_REPS }
         return if (weight != null && reps != null) weight to reps else null
     }
@@ -69,7 +80,11 @@ fun showLogSetDialog(
         val repsText = b.repsInput.text?.toString().orEmpty()
         val repsOk = repsText.toIntOrNull()?.let { it in 1..MAX_REPS } == true
         b.repsLayout.error = if (repsText.isNotEmpty() && !repsOk) "Enter 1–$MAX_REPS reps" else null
-        b.e1rmPreview.text = input?.let { (w, r) -> "Estimated 1RM: ${Strength.estimatedOneRepMax(w, r).wholeLb()} lb" } ?: ""
+        b.e1rmPreview.text = when {
+            input == null -> ""
+            input.first <= 0f -> "Body weight × ${input.second}"
+            else -> "Estimated 1RM: ${Strength.estimatedOneRepMax(input.first, input.second).wholeLb()} lb"
+        }
     }
 
     b.weightInput.doAfterTextChanged { refresh() }
@@ -95,6 +110,7 @@ fun showLogCardioDialog(
     exercise: String,
     initial: LiftEntry? = null,
     subtitle: String? = null,
+    onDelete: (() -> Unit)? = null,
     onSave: (meters: Double, seconds: Long, unit: DistanceUnit) -> Unit
 ) {
     val b = DialogLogSetBinding.inflate(LayoutInflater.from(context))
@@ -115,6 +131,7 @@ fun showLogCardioDialog(
         .setView(b.root)
         .setPositiveButton("Save", null)   // click handled below so invalid input doesn't close the dialog
         .setNegativeButton("Cancel", null)
+        .apply { if (onDelete != null) setNeutralButton("Delete") { _, _ -> onDelete() } }
         .show()
     val save = dialog.getButton(DialogInterface.BUTTON_POSITIVE)
 

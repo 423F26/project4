@@ -66,8 +66,9 @@ fun generalLeaderboard(entries: List<BoardEntry>, exercise: String, rankBy: Rank
     }.ranked(rankBy)
 
 /**
- * Highest first; ties keep the earlier best set ahead (they got there first). Pound-for-pound puts
- * athletes with no body weight yet at the bottom (their p4p is 0).
+ * Highest first; equal numbers go to more reps (so bodyweight sets with no added weight, all 0,
+ * rank by reps), then the earlier best set (they got there first). Pound-for-pound puts athletes
+ * with no body weight yet at the bottom (their p4p is 0).
  */
 fun List<LeaderboardRow>.ranked(rankBy: RankBy): List<LeaderboardRow> =
     sortedWith(
@@ -76,7 +77,7 @@ fun List<LeaderboardRow>.ranked(rankBy: RankBy): List<LeaderboardRow> =
                 RankBy.ESTIMATED_MAX -> it.estimatedMax
                 RankBy.POUND_FOR_POUND -> it.poundForPound
             }
-        }.thenBy { it.best.date }
+        }.thenByDescending { it.best.reps }.thenBy { it.best.date }
     )
 
 /** "Jordan Smith" -> "J. S." for people who'd rather not show their full name to strangers. */

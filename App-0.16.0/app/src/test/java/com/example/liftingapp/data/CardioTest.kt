@@ -178,8 +178,10 @@ class CardioTest {
             athleteId = "a", workoutName = "Conditioning", day = 100,
             exercises = listOf(SessionExercise(name = "Run", sets = 1, reps = "2 mi"))
         )
-        val logged = session.withLoggedCardio(0, 2 * 1609.344, 900, DistanceUnit.MILES)
+        val run = LoggedSet.of(LiftEntry.cardio("a", "Run", 2 * 1609.344, 900).copy(id = "r1"))
+        val logged = session.withLoggedSet(0, run, DistanceUnit.MILES)
         assertTrue(logged.exercises[0].done)
         assertEquals("2 mi in 15:00 (7:30 /mi)", logged.exercises[0].result)
+        assertTrue(logged.exercises[0].loggedSets.single().isCardio)
     }
 }

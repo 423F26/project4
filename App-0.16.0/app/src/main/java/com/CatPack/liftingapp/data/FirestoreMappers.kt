@@ -125,7 +125,8 @@ fun DocumentSnapshot.toSession(athleteId: String): WorkoutSession {
             load = (map["load"] as? String).orEmpty(),
             notes = (map["notes"] as? String).orEmpty(),
             done = map["done"].asBool(false),
-            result = (map["result"] as? String).orEmpty()
+            result = (map["result"] as? String).orEmpty(),
+            loggedSets = (map["loggedSets"] as? List<*>).orEmpty().mapNotNull { (it as? Map<*, *>)?.toLoggedSet() }
         )
     }
     val created = get("createdAt").asLong()
@@ -160,8 +161,39 @@ fun SessionExercise.toMap(): Map<String, Any> = mapOf(
     "load" to load,
     "notes" to notes,
     "done" to done,
-    "result" to result
+    "result" to result,
+    "loggedSets" to loggedSets.map { it.toMap() }
 )
+
+/**
+ * A set logged from a workout, inside its exercise: {liftId, exercise, weight, reps, date}, plus
+ * kind: "cardio", distanceMeters, durationSeconds for cardio (the same fields as the lift document).
+ */
+fun LoggedSet.toMap(): Map<String, Any> {
+    val base = mapOf(
+        "liftId" to liftId,
+        "exercise" to exercise,
+        "weight" to weight.toDouble(),
+        "reps" to reps.toLong(),
+        "date" to date
+    )
+    if (!isCardio) return base
+    return base + mapOf("kind" to KIND_CARDIO, "distanceMeters" to distanceMeters, "durationSeconds" to durationSeconds)
+}
+
+private fun Map<*, *>.toLoggedSet(): LoggedSet? {
+    val liftId = (this["liftId"] as? String)?.takeIf { it.isNotEmpty() } ?: return null
+    return LoggedSet(
+        liftId = liftId,
+        exercise = (this["exercise"] as? String).orEmpty(),
+        weight = this["weight"].asFloat(),
+        reps = this["reps"].asInt(),
+        date = this["date"].asLong(),
+        isCardio = this["kind"] == KIND_CARDIO,
+        distanceMeters = this["distanceMeters"].asDouble(),
+        durationSeconds = this["durationSeconds"].asLong()
+    )
+}
 
 // --- People and teams ---
 

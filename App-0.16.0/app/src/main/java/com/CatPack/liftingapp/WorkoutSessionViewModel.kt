@@ -8,11 +8,14 @@ import androidx.lifecycle.viewModelScope
 import com.example.liftingapp.data.Athlete
 import com.example.liftingapp.data.Cardio
 import com.example.liftingapp.data.DistanceUnit
-import com.example.liftingapp.data.withLoggedCardio
 import com.example.liftingapp.data.CloudErrors
 import com.example.liftingapp.data.ExerciseCatalog
 import com.example.liftingapp.data.LiftEntry
 import com.example.liftingapp.data.LiftRepository
+import com.example.liftingapp.data.LoggedSet
+import com.example.liftingapp.data.withEditedSet
+import com.example.liftingapp.data.withRestoredSet
+import com.example.liftingapp.data.withoutSet
 import com.example.liftingapp.data.ProfileRepository
 import com.example.liftingapp.data.Scope
 import com.example.liftingapp.data.ScopeStore
@@ -130,14 +133,47 @@ class WorkoutSessionViewModel(application: Application) : AndroidViewModel(appli
      */
     fun logSet(index: Int, weight: Float, reps: Int): Boolean {
         val session = current ?: return false
+        if (!canEdit) return false
         val exercise = session.exercises.getOrNull(index) ?: return false
         val name = ExerciseCatalog.canonical(exercise.name, catalog)
         val newBest = isNewProjectedBest(weight, reps, athleteState.value?.bests?.get(name))
-        repository.saveLift(
-            LiftEntry(athleteId = session.athleteId, exercise = name, weight = weight, reps = reps, date = timeOnDay(session.day))
-        )
-        save { it.withLoggedSet(index, weight, reps) }
+        val entry = LiftEntry(athleteId = session.athleteId, exercise = name, weight = weight, reps = reps, date = timeOnDay(session.day))
+        val id = repository.saveLift(entry)
+        save { it.withLoggedSet(index, LoggedSet.of(entry.copy(id = id))) }
         return newBest
+    }
+
+    /**
+     * Changes set [setIndex] of exercise [index] (its bubble's pencil): the set's own record is
+     * updated too, so the Log tab's chart and the athlete's best follow. Returns the set as it was,
+     * or null if nothing changed.
+     */
+    fun editSet(index: Int, setIndex: Int, changed: LoggedSet, unit: DistanceUnit): LoggedSet? {
+        val session = current ?: return null
+        if (!canEdit) return null
+        val original = session.exercises.getOrNull(index)?.loggedSets?.getOrNull(setIndex) ?: return null
+        if (changed == original) return null
+        repository.saveLift(changed.toLift(session.athleteId), previous = original.toLift(session.athleteId))
+        save { it.withEditedSet(index, setIndex, changed, unit) }
+        return original
+    }
+
+    /** Deletes set [setIndex] of exercise [index] from the workout and from the chart. Returns it for Undo. */
+    fun deleteSet(index: Int, setIndex: Int, unit: DistanceUnit): LoggedSet? {
+        val session = current ?: return null
+        if (!canEdit) return null
+        val set = session.exercises.getOrNull(index)?.loggedSets?.getOrNull(setIndex) ?: return null
+        repository.deleteLift(set.toLift(session.athleteId))
+        save { it.withoutSet(index, setIndex, unit) }
+        return set
+    }
+
+    /** Undo for deleteSet: puts [set] back on the chart (same id and date) and at [setIndex] in the workout. */
+    fun restoreSet(index: Int, setIndex: Int, set: LoggedSet, unit: DistanceUnit) {
+        val session = current ?: return
+        if (!canEdit) return
+        repository.saveLift(set.toLift(session.athleteId), previous = set.toLift(session.athleteId))
+        save { it.withRestoredSet(index, setIndex, set, unit) }
     }
 
     /** Whether [exercise] is logged as distance + time instead of weight × reps. */
@@ -148,8 +184,9 @@ class WorkoutSessionViewModel(application: Application) : AndroidViewModel(appli
         val session = current ?: return
         val exercise = session.exercises.getOrNull(index) ?: return
         val name = ExerciseCatalog.canonical(exercise.name, catalog)
-        repository.saveLift(LiftEntry.cardio(session.athleteId, name, meters, seconds, date = timeOnDay(session.day)))
-        save { it.withLoggedCardio(index, meters, seconds, unit) }
+        val entry = LiftEntry.cardio(session.athleteId, name, meters, seconds, date = timeOnDay(session.day))
+        val id = repository.saveLift(entry)
+        save { it.withLoggedSet(index, LoggedSet.of(entry.copy(id = id)), unit) }
     }
 
     /** Deletes the workout and hands it back for Undo. */

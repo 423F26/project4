@@ -13,6 +13,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.example.liftingapp.LiftViewModel
 import com.example.liftingapp.R
+import com.example.liftingapp.data.BestSet
 import com.example.liftingapp.data.LeaderboardRow
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -125,7 +126,7 @@ fun showAthleteProfile(context: Context, owner: LifecycleOwner, row: Leaderboard
     }
 
     // --- Max lifts ---
-    val bests = row.allBests.entries.sortedByDescending { it.value.e1rm }
+    val bests = row.allBests.entries.sortedWith(compareByDescending<Map.Entry<String, BestSet>> { it.value.e1rm }.thenByDescending { it.value.reps })
     column.addView(text("Max lifts", 20f, ink, bold = true).apply {
         layoutParams = fullWidth()
         setPadding(0, dp(22), 0, dp(8))
@@ -149,7 +150,7 @@ fun showAthleteProfile(context: Context, owner: LifecycleOwner, row: Leaderboard
             addView(text(label, 12f, muted).apply { gravity = Gravity.CENTER })
         }
         stats.addView(stat("${bests.size}", if (bests.size == 1) "lift logged" else "lifts logged"))
-        stats.addView(stat("${top.value.e1rm.wholeLb()} lb", "top est. max\n${top.key}"))
+        stats.addView(stat(top.value.maxText(), if (top.value.weight > 0f) "top est. max\n${top.key}" else "best\n${top.key}"))
         if (strongestForWeight != null) {
             stats.addView(stat(strongestForWeight.value.p4p.timesBodyWeight(), "best for weight\n${strongestForWeight.key}"))
         }
@@ -180,14 +181,14 @@ fun showAthleteProfile(context: Context, owner: LifecycleOwner, row: Leaderboard
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             addView(text(exercise, 17f, ink, bold = true))
-            addView(text("Best set ${best.weight.lb()} × ${best.reps} · ${best.date.monthDay()}", 13f, muted))
+            addView(text("Best set ${setText(best.weight, best.reps)} · ${best.date.monthDay()}", 13f, muted))
             if (row.bodyWeightLb > 0f && best.p4p > 0f) addView(text(best.p4p.timesBodyWeight(), 13f, muted))
         })
         liftCard.addView(LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.END
-            addView(text("${best.e1rm.wholeLb()} lb", 20f, accent, bold = true).apply { gravity = Gravity.END })
-            addView(text("est. max", 12f, muted).apply { gravity = Gravity.END })
+            addView(text(best.maxText(), 20f, accent, bold = true).apply { gravity = Gravity.END })
+            addView(text(if (best.weight > 0f) "est. max" else "body weight", 12f, muted).apply { gravity = Gravity.END })
             if (canRemove) {
                 addView(TextView(context).apply {
                     text = "Remove"
@@ -198,14 +199,14 @@ fun showAthleteProfile(context: Context, owner: LifecycleOwner, row: Leaderboard
                     setOnClickListener {
                         MaterialAlertDialogBuilder(context)
                             .setTitle("Remove ${row.name}'s $exercise best?")
-                            .setMessage("This deletes the ${best.weight.lb()} × ${best.reps} set (est. ${best.e1rm.wholeLb()} lb). Their next-best $exercise set takes its place on the leaderboard. This can't be undone.")
+                            .setMessage("This deletes the ${setText(best.weight, best.reps)} set${e1rmSuffix(best.weight, best.reps)}. Their next-best $exercise set takes its place on the leaderboard. This can't be undone.")
                             .setPositiveButton("Remove") { _, _ ->
                                 owner.lifecycleScope.launch {
                                     viewModel.removeFromBoard(row, exercise).onSuccess { newBest ->
                                         dialog.dismiss()
                                         onMessage(
                                             if (newBest == null) "Removed ${row.name}'s $exercise. They have no other $exercise sets."
-                                            else "Removed ${row.name}'s ${best.weight.lb()} × ${best.reps} $exercise. Their best is now ${newBest.e1rm.wholeLb()} lb."
+                                            else "Removed ${row.name}'s ${setText(best.weight, best.reps)} $exercise. Their best is now ${newBest.maxText()}."
                                         )
                                     }
                                 }

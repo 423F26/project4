@@ -287,14 +287,14 @@ class LogTab(
             else -> "$lifts sets"
         }
 
-        binding.bestMaxText.text = "${summary.best.bestE1rm.wholeLb()} lb"
-        val gain = summary.gain
-        if (gain == null) {
+        binding.bestMaxText.text = summary.bestText
+        val gainText = summary.gainText
+        if (gainText == null) {
             binding.changeGroup.visibility = View.INVISIBLE
         } else {
             binding.changeGroup.visibility = View.VISIBLE
             binding.changeLabel.text = "Since ${summary.since}"
-            binding.changeText.text = "${if (gain >= 0f) "+" else "−"}${abs(gain).wholeLb()} lb"
+            binding.changeText.text = gainText
         }
     }
 
@@ -344,7 +344,7 @@ class LogTab(
     /** How one set reads in lists and messages: "225 lb × 5" or "3.1 mi in 24:10 (7:48 /mi)". */
     private fun describe(set: LiftEntry): String =
         if (set.isCardio) Cardio.describe(set.distanceMeters, set.durationSeconds, unit)
-        else "${set.weight.lb()} lb × ${set.reps}"
+        else setText(set.weight, set.reps, unit = true)
 
     // --- Athletes ---
 
@@ -430,7 +430,7 @@ class LogTab(
         }
         showLogSetDialog(activity, target, exercise) { weight, reps ->
             viewModel.addEntry(target.id, exercise, weight, reps)
-            binding.lastSavedText.text = "Saved ${target.name}: $exercise ${weight.lb()} × $reps"
+            binding.lastSavedText.text = "Saved ${target.name}: $exercise ${setText(weight, reps)}"
         }
     }
 
@@ -449,7 +449,7 @@ class LogTab(
             else -> {
                 val labels = daySets.map { set ->
                     if (set.isCardio) "${describe(set)}  ${set.date.shortTime()}"
-                    else "${describe(set)}  (est. ${Strength.estimatedOneRepMax(set.weight, set.reps).wholeLb()} lb)  ${set.date.shortTime()}"
+                    else "${describe(set)} ${e1rmSuffix(set.weight, set.reps)}  ${set.date.shortTime()}"
                 }.toTypedArray()
                 MaterialAlertDialogBuilder(activity)
                     .setTitle("${viewModel.exercise} sets on ${day.bestSet.date.monthDay()}")
@@ -466,7 +466,7 @@ class LogTab(
             .setTitle("${set.exercise}, ${set.date.monthDay()} at ${set.date.shortTime()}")
             .setMessage(
                 if (set.isCardio) describe(set)
-                else "${describe(set)} (est. max ${Strength.estimatedOneRepMax(set.weight, set.reps).wholeLb()} lb)"
+                else "${describe(set)}${e1rmSuffix(set.weight, set.reps, "est. max")}"
             )
             .setPositiveButton("Edit") { _, _ -> editSet(athlete, set) }
             .setNeutralButton("Delete") { _, _ -> deleteSet(athlete, set) }
@@ -481,10 +481,10 @@ class LogTab(
             if (weight == original.weight && reps == original.reps) return@showLogSetDialog
             val changed = original.copy(weight = weight, reps = reps)
             viewModel.updateEntry(changed, previous = original)
-            binding.lastSavedText.text = "Updated ${athlete.name}: ${original.exercise} ${weight.lb()} × $reps"
-            showUndo("Changed to ${weight.lb()} × $reps") {
+            binding.lastSavedText.text = "Updated ${athlete.name}: ${original.exercise} ${setText(weight, reps)}"
+            showUndo("Changed to ${setText(weight, reps)}") {
                 viewModel.updateEntry(original, previous = changed)
-                binding.lastSavedText.text = "Restored ${athlete.name}: ${original.exercise} ${original.weight.lb()} × ${original.reps}"
+                binding.lastSavedText.text = "Restored ${athlete.name}: ${original.exercise} ${setText(original.weight, original.reps)}"
             }
         }
     }
@@ -506,7 +506,7 @@ class LogTab(
 
     private fun deleteSet(athlete: Athlete, set: LiftEntry) {
         viewModel.deleteEntry(set)
-        val text = if (set.isCardio) describe(set) else "${set.weight.lb()} × ${set.reps}"
+        val text = if (set.isCardio) describe(set) else setText(set.weight, set.reps)
         binding.lastSavedText.text = "Deleted ${athlete.name}: ${set.exercise} $text"
         showUndo("Deleted $text") {
             viewModel.restoreEntry(set)

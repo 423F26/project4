@@ -33,7 +33,7 @@ object Moderation {
             .filter { !it.isCardio }
         // The set the best came from (same date, weight and reps); otherwise the strongest set.
         val target = sets.firstOrNull { best != null && it.date == best.date && abs(it.weight - best.weight) < 0.01f && it.reps == best.reps }
-            ?: sets.maxByOrNull { Strength.estimatedOneRepMax(it.weight, it.reps) }
+            ?: sets.filter { it.reps >= 1 }.maxWithOrNull(compareBy(Strength.setStrength) { it.weight to it.reps })
         if (target != null) lifts.document(target.id).delete().awaitResult()
 
         val athleteRef = CloudPaths.athlete(scope, owner, row.athleteId)

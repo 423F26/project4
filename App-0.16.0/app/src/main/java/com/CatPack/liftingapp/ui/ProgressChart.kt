@@ -16,7 +16,10 @@ import com.example.liftingapp.data.cardioWindow
 import com.example.liftingapp.data.DAY_MS
 import com.example.liftingapp.data.DayBest
 import com.example.liftingapp.data.LiftEntry
+import com.example.liftingapp.data.chartValue
+import com.example.liftingapp.data.chartsReps
 import com.example.liftingapp.data.dailyBests
+import com.example.liftingapp.data.projectedBests
 import com.example.liftingapp.data.localDay
 import com.example.liftingapp.data.projectedWindow
 import com.github.mikephil.charting.charts.LineChart
@@ -56,8 +59,19 @@ private const val MIN_VISIBLE_DAYS = 7f
 /** Circles are hidden once there are more points than this, so long histories stay readable. */
 private const val MAX_POINTS_WITH_CIRCLES = 45
 
-/** Header numbers for the card above the chart. [gain] is null when only one day is in view. */
-data class ProgressSummary(val best: DayBest, val gain: Float?, val since: String)
+/**
+ * Header numbers for the card above the chart. [gain] is null when only one day is in view.
+ * [byReps] = the chart shows reps, not pounds (bodyweight sets with no added weight).
+ */
+data class ProgressSummary(val best: DayBest, val gain: Float?, val since: String, val byReps: Boolean = false) {
+    /** The best as the header shows it: "263 lb" or "15 reps". */
+    val bestText: String get() = if (byReps) "${best.bestSet.reps} reps" else "${best.bestE1rm.wholeLb()} lb"
+
+    /** [gain] as "+20 lb" / "−2 reps", or null. */
+    val gainText: String? get() = gain?.let {
+        "${if (it >= 0f) "+" else "−"}${kotlin.math.abs(it).wholeLb()}${if (byReps) " reps" else " lb"}"
+    }
+}
 
 /** One-time styling. Colors come from the current theme, so this re-runs after a theme change. */
 fun LineChart.setUpProgressChart() {
@@ -128,8 +142,12 @@ fun LineChart.setUpProgressChart() {
  * (the caller then shows the no-data text).
  */
 fun LineChart.showProgress(entries: List<LiftEntry>, range: ChartRange): ProgressSummary? {
-    val window = projectedWindow(dailyBests(entries), range, today = localDay(System.currentTimeMillis()))
+    val daily = dailyBests(entries)
+    val window = projectedWindow(daily, range, today = localDay(System.currentTimeMillis()))
     val best = window.best ?: return null
+    // Only bodyweight sets with no added weight (pull-ups, push-ups, ...): every e1RM is 0, so plot reps.
+    val byReps = projectedBests(daily).chartsReps()
+    fun DayBest.y(): Float = chartValue(byReps)
     val start = window.startDay
     val carried = window.carried
     // Each point keeps its real DayBest (LogTab edits that day's sets); the carried one sits at the left edge.
@@ -149,18 +167,18 @@ fun LineChart.showProgress(entries: List<LiftEntry>, range: ChartRange): Progres
 
     // The same chart shows cardio pace (showCardioProgress), which flips the axis; put it back.
     axisLeft.isInverted = false
-    axisLeft.granularity = 5f
+    axisLeft.granularity = if (byReps) 1f else 5f
     axisLeft.valueFormatter = object : ValueFormatter() {
         override fun getFormattedValue(value: Float): String = value.roundToInt().toString()
     }
     (marker as? ProgressMarker)?.unit = null
 
     // Y: padded well past the data and snapped to round numbers, so small changes
-    // don't look like huge swings.
-    val low = points.minOf { it.second.bestE1rm }
-    val high = best.bestE1rm
-    val headroom = max(high * Y_HEADROOM, Y_MIN_HEADROOM_LB)
-    val step = if (high >= 400f) 50f else 25f
+    // don't look like huge swings. Reps (bodyweight) use a much smaller scale.
+    val low = points.minOf { it.second.y() }
+    val high = best.y()
+    val headroom = if (byReps) max(high * Y_HEADROOM, 3f) else max(high * Y_HEADROOM, Y_MIN_HEADROOM_LB)
+    val step = if (byReps) 5f else if (high >= 400f) 50f else 25f
     axisLeft.axisMinimum = max(0f, floor((low - headroom) / step) * step)
     axisLeft.axisMaximum = ceil((high + headroom * 0.6f) / step) * step
 
@@ -170,8 +188,8 @@ fun LineChart.showProgress(entries: List<LiftEntry>, range: ChartRange): Progres
     val showCircles = points.size <= MAX_POINTS_WITH_CIRCLES
 
     // The stepped line: holds each best until the next one, and runs on to today at the current best.
-    val lineEntries = points.map { (x, day) -> Entry(x, day.bestE1rm) } +
-        listOfNotNull(Entry(span, best.bestE1rm).takeIf { span > points.last().first })
+    val lineEntries = points.map { (x, day) -> Entry(x, day.y()) } +
+        listOfNotNull(Entry(span, best.y()).takeIf { span > points.last().first })
     val bestLine = LineDataSet(lineEntries, "Projected best").apply {
         mode = LineDataSet.Mode.STEPPED
         color = primary
@@ -187,7 +205,7 @@ fun LineChart.showProgress(entries: List<LiftEntry>, range: ChartRange): Progres
     }
 
     // One tappable point per new best (and the one carried in), with no line of its own.
-    val bestPoints = LineDataSet(points.map { (x, day) -> Entry(x, day.bestE1rm, day) }, "New bests").apply {
+    val bestPoints = LineDataSet(points.map { (x, day) -> Entry(x, day.y(), day) }, "New bests").apply {
         color = Color.TRANSPARENT
         lineWidth = 0f
         setDrawCircles(showCircles)
@@ -205,7 +223,7 @@ fun LineChart.showProgress(entries: List<LiftEntry>, range: ChartRange): Progres
 
     // Dashed reference line at the current projected best
     axisLeft.removeAllLimitLines()
-    axisLeft.addLimitLine(LimitLine(best.bestE1rm, "Best ${best.bestE1rm.wholeLb()}").apply {
+    axisLeft.addLimitLine(LimitLine(best.y(), "Best ${best.y().wholeLb()}").apply {
         lineColor = ColorUtils.setAlphaComponent(primary, 140)
         lineWidth = 1f
         enableDashedLine(6f, 6f, 0f)
@@ -225,8 +243,9 @@ fun LineChart.showProgress(entries: List<LiftEntry>, range: ChartRange): Progres
     val first = points.first().second
     return ProgressSummary(
         best = best,
-        gain = if (points.size >= 2) best.bestE1rm - first.bestE1rm else null,
-        since = dayFormat("MMM d").formatDay(if (carried != null) start else first.day)
+        gain = if (points.size >= 2) best.y() - first.y() else null,
+        since = dayFormat("MMM d").formatDay(if (carried != null) start else first.day),
+        byReps = byReps
     )
 }
 
@@ -358,7 +377,8 @@ private class ProgressMarker(context: Context) : MarkerView(context, R.layout.ch
             text.text = buildString {
                 if (day.day == carriedDay && e?.x == 0f) append("Best going in, set ")
                 append(dateFormat.formatDay(day.day))
-                append("\nProjected best ${day.bestE1rm.wholeLb()} lb (${set.weight.lb()} × ${set.reps})")
+                if (set.weight <= 0f) append("\nBest: body weight × ${set.reps}")
+                else append("\nProjected best ${day.bestE1rm.wholeLb()} lb (${setText(set.weight, set.reps)})")
             }
         }
         super.refreshContent(e, highlight)   // re-measures to fit the new text

@@ -9,6 +9,23 @@ import kotlin.math.roundToInt
 fun Float.lb(): String =
     if (this % 1f == 0f) this.toInt().toString() else String.format(Locale.US, "%.1f", this)
 
+/**
+ * A set as "225 × 5", or "BW × 12" for a bodyweight set with no added weight (weight 0).
+ * [unit] adds " lb" after a real weight: "225 lb × 5".
+ */
+fun setText(weight: Float, reps: Int, unit: Boolean = false): String =
+    if (weight <= 0f) "BW × $reps" else "${weight.lb()}${if (unit) " lb" else ""} × $reps"
+
+/**
+ * " (est. 263 lb)"-style suffix for a set's estimated max, or "" for a bodyweight set with no added
+ * weight (its estimated max is 0, which means nothing). [label] is e.g. "est." or "est. max".
+ */
+fun e1rmSuffix(weight: Float, reps: Int, label: String = "est."): String =
+    if (weight <= 0f) "" else " ($label ${com.example.liftingapp.data.Strength.estimatedOneRepMax(weight, reps).wholeLb()} lb)"
+
+/** A best set's headline number: "263 lb" (estimated max), or "15 reps" for a bodyweight-only best. */
+fun com.example.liftingapp.data.BestSet.maxText(): String = if (weight <= 0f) "$reps reps" else "${e1rm.wholeLb()} lb"
+
 /** Estimated maxes are shown rounded to the nearest pound. */
 fun Float.wholeLb(): String = this.roundToInt().toString()
 

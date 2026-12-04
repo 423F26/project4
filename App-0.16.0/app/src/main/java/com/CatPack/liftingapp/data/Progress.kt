@@ -103,7 +103,7 @@ fun dailyBests(entries: List<LiftEntry>, zone: TimeZone = TimeZone.getDefault())
         .filter { !it.isCardio && it.reps >= 1 }
         .groupBy { localDay(it.date, zone) }
         .map { (day, sets) ->
-            val best = sets.maxBy { Strength.estimatedOneRepMax(it.weight, it.reps) }
+            val best = sets.maxWith(compareBy(Strength.setStrength) { it.weight to it.reps })
             DayBest(
                 day = day,
                 bestSet = best,
@@ -118,11 +118,21 @@ fun dailyBests(entries: List<LiftEntry>, zone: TimeZone = TimeZone.getDefault())
  * only ever steps up.
  */
 fun projectedBests(days: List<DayBest>): List<DayBest> {
-    var best = Float.NEGATIVE_INFINITY
+    var best: Pair<Float, Int>? = null
     return days.sortedBy { it.day }.filter { day ->
-        (day.bestE1rm > best).also { if (it) best = day.bestE1rm }
+        val set = day.bestSet.weight to day.bestSet.reps
+        (best.let { it == null || Strength.setStrength.compare(set, it) > 0 }).also { if (it) best = set }
     }
 }
+
+/**
+ * True when the chart for these days should plot reps instead of pounds: every best is a
+ * bodyweight set with no added weight (estimated max 0), e.g. a pull-up chart.
+ */
+fun List<DayBest>.chartsReps(): Boolean = isNotEmpty() && all { it.bestE1rm == 0f }
+
+/** The number the chart plots for this day: the estimated max, or the reps when [byReps]. */
+fun DayBest.chartValue(byReps: Boolean): Float = if (byReps) bestSet.reps.toFloat() else bestE1rm
 
 /**
  * The projected-best chart for [range]: the new bests set inside the range ([ProjectedWindow.days]),
@@ -148,7 +158,7 @@ fun projectedWindow(daily: List<DayBest>, range: ChartRange, today: Long): Proje
  */
 fun isNewProjectedBest(weight: Float, reps: Int, currentBest: BestSet?): Boolean {
     if (reps < 1) return false
-    return currentBest == null || Strength.estimatedOneRepMax(weight, reps) > currentBest.e1rm
+    return Strength.beats(weight, reps, currentBest)
 }
 
 /**
