@@ -125,6 +125,34 @@ fun showAthleteProfile(context: Context, owner: LifecycleOwner, row: Leaderboard
         }
     }
 
+    // --- Report and Block (anyone but yourself; Block needs an account) ---
+    if (!row.isMine) {
+        val actions = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(6), 0, 0)
+        }
+        fun small(label: String, onClick: () -> Unit) = TextView(context).apply {
+            text = label
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextColor(muted)
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            setOnClickListener { onClick() }
+        }
+        actions.addView(small("Report") { showReportDialog(context, row, viewModel, onMessage) })
+        if (account != null) {
+            actions.addView(small("Block") {
+                MaterialAlertDialogBuilder(context)
+                    .setTitle("Block ${row.name}?")
+                    .setMessage("They won't show on your leaderboards, and they can't send you workouts. You'll also unfollow them. They aren't told. You can unblock them in Account & settings.")
+                    .setPositiveButton("Block") { _, _ -> viewModel.block(account, row.name, onMessage) }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            })
+        }
+        column.addView(actions)
+    }
+
     // --- Max lifts ---
     val bests = row.allBests.entries.sortedWith(compareByDescending<Map.Entry<String, BestSet>> { it.value.e1rm }.thenByDescending { it.value.reps })
     column.addView(text("Max lifts", 20f, ink, bold = true).apply {
@@ -221,4 +249,29 @@ fun showAthleteProfile(context: Context, owner: LifecycleOwner, row: Leaderboard
     }
 
     dialog.show()
+}
+
+/** Report someone to the CatPack team: a reason and optional details (data/Safety.kt). */
+private fun showReportDialog(context: Context, row: LeaderboardRow, viewModel: LiftViewModel, onMessage: (String) -> Unit) {
+    var reason = 0
+    val details = com.google.android.material.textfield.TextInputEditText(context).apply {
+        hint = "Details (optional)"
+        maxLines = 4
+    }
+    val box = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        val pad = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 24f, context.resources.displayMetrics).toInt()
+        setPadding(pad, 0, pad, 0)
+        addView(details)
+    }
+    MaterialAlertDialogBuilder(context)
+        .setTitle("Report ${row.name}")
+        .setSingleChoiceItems(com.example.liftingapp.data.REPORT_REASONS.toTypedArray(), 0) { _, which -> reason = which }
+        .setView(box)
+        .setPositiveButton("Send report") { _, _ ->
+            viewModel.reportPerson(row, viewModel.currentLeaderboardExercise,
+                com.example.liftingapp.data.REPORT_REASONS[reason], details.text?.toString().orEmpty(), onMessage)
+        }
+        .setNegativeButton("Cancel", null)
+        .show()
 }

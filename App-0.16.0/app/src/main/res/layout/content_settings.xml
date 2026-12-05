@@ -468,6 +468,10 @@
                     layout="@layout/item_setting_action"
                     android:visibility="gone" />
 
+                <include
+                    android:id="@+id/blockedRow"
+                    layout="@layout/item_setting_action" />
+
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
@@ -498,6 +502,10 @@
 
                 <include
                     android:id="@+id/manageAccountsRow"
+                    layout="@layout/item_setting_action" />
+
+                <include
+                    android:id="@+id/reportsRow"
                     layout="@layout/item_setting_action" />
 
             </LinearLayout>

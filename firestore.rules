@@ -88,6 +88,12 @@ service cloud.firestore {
       // Who this person follows. Private to them (admins can clear it when deleting the account).
       // One exception: you may check whether someone you follow follows you back (mutual friends,
       // who can send each other workouts). That never reveals anyone you don't follow.
+      // Who this person blocked (0.16): private to them.
+      match /blocked/{targetId} {
+        allow read, write: if signedIn() && userId == me() && targetId != me();
+        allow read, delete: if staffRemoving(userId);
+      }
+
       match /following/{targetId} {
         allow read: if signedIn() && userId == me();
         allow get: if signedIn() && targetId == me()
@@ -145,6 +151,17 @@ service cloud.firestore {
 
     // An admin deleted this account. The person's app reads it at next sign-in, removes the sign-in
     // and signs out. Never changed or removed from the app.
+    // Reports filed from profiles (0.16): anyone signed in can file one as themselves; only staff
+    // can read and resolve them.
+    match /reports/{reportId} {
+      allow create: if signedIn()
+        && request.resource.data.reporterUid == me()
+        && request.resource.data.reason is string && request.resource.data.reason.size() <= 100
+        && request.resource.data.get('details', '') is string
+        && request.resource.data.get('details', '').size() <= 500;
+      allow read, update, delete: if isStaff();
+    }
+
     match /removedAccounts/{userId} {
       allow read: if signedIn() && (userId == me() || isStaff());
       allow create: if staffRemoving(userId) && request.resource.data.removedBy == me();

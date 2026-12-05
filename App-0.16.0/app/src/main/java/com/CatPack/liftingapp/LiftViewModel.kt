@@ -7,6 +7,10 @@ import androidx.lifecycle.asLiveData
 import androidx.lifecycle.viewModelScope
 import com.example.liftingapp.data.Athlete
 import com.example.liftingapp.data.BestSet
+import com.example.liftingapp.data.BlockedPerson
+import com.example.liftingapp.data.Blocks
+import com.example.liftingapp.data.Report
+import com.example.liftingapp.data.Reports
 import com.example.liftingapp.data.Moderation
 import com.example.liftingapp.data.asInt
 import com.example.liftingapp.data.AthleteDetails
@@ -297,6 +301,48 @@ class LiftViewModel(application: Application) : AndroidViewModel(application) {
 
     // --- Leaderboard tab ---
 
+    // --- Reporting and blocking (data/Safety.kt) ---
+
+    private val blockedState = Blocks.blocked(uid)
+        .catch { emit(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    private val blockedUids: Flow<Set<String>> = blockedState.map { list -> list.map { it.uid }.toSet() }
+
+    /** Who this account blocked, for Account & settings → Blocked people. */
+    val blocked: LiveData<List<BlockedPerson>> = blockedState.asLiveData()
+
+    fun isBlocked(targetUid: String): Boolean = blockedState.value.any { it.uid == targetUid }
+
+    /** Files a report about [row] for staff to review. */
+    fun reportPerson(row: LeaderboardRow, exercise: String, reason: String, details: String, onDone: (String) -> Unit) {
+        val name = myName
+        inBackground("send the report") {
+            Reports.file(uid, name, row, scope, exercise, reason, details)
+            onDone("Thanks. Your report about ${row.name} was sent to the CatPack team.")
+        }
+    }
+
+    /** Blocks [targetUid]: hides them from your leaderboards and stops their workouts reaching you. */
+    fun block(targetUid: String, name: String, onDone: (String) -> Unit) {
+        val wasFollowing = following.value?.contains(targetUid) == true
+        inBackground("block $name") {
+            Blocks.block(uid, targetUid, name, wasFollowing)
+            onDone("Blocked $name. Unblock them anytime in Account & settings.")
+        }
+    }
+
+    fun unblock(person: BlockedPerson) {
+        inBackground("unblock ${person.name}") { Blocks.unblock(uid, person.uid) }
+    }
+
+    /** Staff only: open reports, newest first. Null if they couldn't load. */
+    suspend fun loadReports(): List<Report>? =
+        runCatching { Reports.open() }.onFailure { report("load reports", it) }.getOrNull()
+
+    fun resolveReport(r: Report, onDone: () -> Unit) {
+        inBackground("resolve the report") { Reports.resolve(r.id); onDone() }
+    }
+
     private val leaderboardExercise = MutableStateFlow(EXERCISES.first())
     private val rankByMode = MutableStateFlow(RankBy.ESTIMATED_MAX)
 
@@ -310,21 +356,27 @@ class LiftViewModel(application: Application) : AndroidViewModel(application) {
      * A team ranks its own roster (already loaded for the Log tab, so no extra reads). General
      * ranks everyone's published General rows, sorted by the server.
      */
-    val leaderboard: LiveData<LeaderboardState> = when (scope) {
-        is Scope.Team ->
-            combine(athleteState.filterNotNull(), leaderboardExercise, rankByMode) { list, exercise, rankBy ->
-                LeaderboardState(exercise, rankBy, teamLeaderboard(list, exercise, rankBy, uid))
-            }
-        Scope.General ->
-            combine(leaderboardExercise, rankByMode) { exercise, rankBy -> exercise to rankBy }
-                .flatMapLatest { (exercise, rankBy) ->
-                    GeneralBoard.top(exercise, rankBy)
-                        .map { entries -> LeaderboardState(exercise, rankBy, generalLeaderboard(entries, exercise, rankBy, uid)) }
-                        .catch {
-                            report("load the General leaderboard", it)
-                            emit(LeaderboardState(exercise, rankBy, emptyList()))
-                        }
+    val leaderboard: LiveData<LeaderboardState> = combine(
+        when (scope) {
+            is Scope.Team ->
+                combine(athleteState.filterNotNull(), leaderboardExercise, rankByMode) { list, exercise, rankBy ->
+                    LeaderboardState(exercise, rankBy, teamLeaderboard(list, exercise, rankBy, uid))
                 }
+            Scope.General ->
+                combine(leaderboardExercise, rankByMode) { exercise, rankBy -> exercise to rankBy }
+                    .flatMapLatest { (exercise, rankBy) ->
+                        GeneralBoard.top(exercise, rankBy)
+                            .map { entries -> LeaderboardState(exercise, rankBy, generalLeaderboard(entries, exercise, rankBy, uid)) }
+                            .catch {
+                                report("load the General leaderboard", it)
+                                emit(LeaderboardState(exercise, rankBy, emptyList()))
+                            }
+                    }
+        },
+        blockedUids
+    ) { state, blocked ->
+        // People you blocked don't show on your leaderboards.
+        if (blocked.isEmpty()) state else state.copy(rows = state.rows.filter { it.accountUid == null || it.accountUid !in blocked })
     }.asLiveData()
 
     // --- Following (Leaderboard tab; see data/Follows.kt) ---
@@ -492,7 +544,7 @@ class LiftViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Workouts sent in the app to this person or the whole team (and ones they sent). */
     val inbox: LiveData<List<SentWorkout>> = when (scope) {
-        is Scope.Team -> TeamInbox.list(scope.id, uid)
+        is Scope.Team -> combine(TeamInbox.list(scope.id, uid), blockedUids) { list, blocked -> list.filter { it.fromUid !in blocked } }
             .catch { report("load sent workouts", it); emit(emptyList()) }
             .asLiveData()
         Scope.General -> flowOf(emptyList<SentWorkout>()).asLiveData()
@@ -520,7 +572,7 @@ class LiftViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** Workouts friends sent this account. Shown on every team and in General use. */
-    val friendInbox: LiveData<List<SentWorkout>> = FriendInbox.list(uid)
+    val friendInbox: LiveData<List<SentWorkout>> = combine(FriendInbox.list(uid), blockedUids) { list, blocked -> list.filter { it.fromUid !in blocked } }
         .catch { report("load workouts friends sent you", it); emit(emptyList()) }
         .asLiveData()
 
