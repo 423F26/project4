@@ -24,6 +24,8 @@ import com.example.liftingapp.data.EXERCISES
 import com.example.liftingapp.data.ExerciseCatalog
 import com.example.liftingapp.data.Follower
 import com.example.liftingapp.data.Follows
+import com.example.liftingapp.data.PublicProfile
+import com.example.liftingapp.data.PublicProfiles
 import com.example.liftingapp.data.AccountWorkouts
 import com.example.liftingapp.data.FriendInbox
 import com.example.liftingapp.data.Friends
@@ -404,13 +406,30 @@ class LiftViewModel(application: Application) : AndroidViewModel(application) {
 
     /** How many people follow [targetUid] (public to signed-in users), for their profile. */
     suspend fun followerCountOf(targetUid: String): Int? =
-        runCatching { maxOf(0, CloudPaths.followerCount(targetUid).get().awaitResult().get("count").asInt()) }.getOrNull()
+        runCatching { Follows.followerCountOnce(targetUid) }.getOrNull()
 
     // --- Moderation: taking a fake lift off the leaderboard (data/Moderation.kt) ---
 
     /** Coaches on their team, and staff on the General leaderboard. */
+    /** Anyone can remove their own lift; coaches (team) and staff (General) can remove other people's. */
     fun canRemoveFromBoard(row: LeaderboardRow): Boolean =
-        Moderation.canRemove(scope, row, isCoach, currentProfile?.isStaff == true, uid)
+        row.isMine || Moderation.canRemove(scope, row, isCoach, currentProfile?.isStaff == true, uid)
+
+    // --- Public profile: featured lift and badges (data/PublicProfiles.kt) ---
+
+    /** [uid]'s featured lift and badges, or null if it couldn't load. */
+    suspend fun publicProfileOf(uid: String): PublicProfile? =
+        runCatching { PublicProfiles.get(uid) }.onFailure { report("load the profile", it) }.getOrNull()
+
+    /** Your own featured lift ("" = strongest). */
+    suspend fun setFeaturedLift(lift: String): Boolean =
+        runCatching { PublicProfiles.setFeaturedLift(uid, lift) }.onFailure { report("save your featured lift", it) }.isSuccess
+
+    /** Staff only. */
+    val canAwardBadges: Boolean get() = currentProfile?.isStaff == true
+
+    suspend fun setBadges(target: String, badges: List<String>): Boolean =
+        runCatching { PublicProfiles.setBadges(target, badges) }.onFailure { report("save badges", it) }.isSuccess
 
     /** Deletes [row]'s best [exercise] set; their next-best takes its place. Returns the new best, or null. */
     suspend fun removeFromBoard(row: LeaderboardRow, exercise: String): Result<BestSet?> =

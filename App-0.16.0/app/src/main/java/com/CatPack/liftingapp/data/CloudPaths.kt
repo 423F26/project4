@@ -38,6 +38,8 @@ object CloudPaths {
 
     fun following(uid: String): CollectionReference = user(uid).collection("following")
     fun followerCount(uid: String): DocumentReference = db.collection("followerCounts").document(uid)
+    /** profiles/{uid}: featured lift and badges, readable by anyone signed in (PublicProfiles.kt). */
+    fun profile(uid: String): DocumentReference = db.collection("profiles").document(uid)
     fun followers(uid: String): CollectionReference = db.collection("followers").document(uid).collection("people")
     /** Reports filed from profiles (data/Safety.kt); only staff can read them. */
     fun reports(): CollectionReference = db.collection("reports")

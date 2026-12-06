@@ -119,6 +119,26 @@ service cloud.firestore {
         && (followerId == me() || userId == me() || staffRemoving(followerId) || staffRemoving(userId));
     }
 
+    // Public profile bits (0.16): the lift someone features on their profile (only they set it) and
+    // their badges (only staff award them). Anyone signed in can read it.
+    match /profiles/{userId} {
+      function featuredOk() {
+        return request.resource.data.get('featuredLift', '') is string
+          && request.resource.data.get('featuredLift', '').size() <= 60;
+      }
+      function badgesOk() {
+        return request.resource.data.get('badges', []) is list && request.resource.data.get('badges', []).size() <= 20;
+      }
+      allow read: if signedIn();
+      allow create: if signedIn() && featuredOk() && badgesOk() && (
+        (userId == me() && request.resource.data.keys().hasOnly(['featuredLift']))
+        || (isStaff() && request.resource.data.keys().hasOnly(['badges'])));
+      allow update: if signedIn() && featuredOk() && badgesOk() && (
+        (userId == me() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['featuredLift']))
+        || (isStaff() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['badges'])));
+      allow delete: if signedIn() && (userId == me() || staffRemoving(userId));
+    }
+
     // How many people follow {userId}. Any signed-in user can read it. A count only moves by one,
     // in the same batch as the follower adding or removing their own users/{me}/following/{userId} doc.
     match /followerCounts/{userId} {
