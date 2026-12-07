@@ -78,7 +78,6 @@ class WorkoutSessionActivity : AppCompatActivity() {
         binding.moreButton.setOnClickListener { showMenu(it) }
         binding.dateButton.setOnClickListener { pickDay() }
         binding.addExerciseButton.setOnClickListener { addExercise() }
-        //TODO: Finish complete button
         binding.completeButton.setOnClickListener {
             val current = session ?: return@setOnClickListener
             if(!current.isComplete) {
