@@ -252,14 +252,10 @@ fun showAthleteProfile(context: Context, owner: LifecycleOwner, row: Leaderboard
                 val flow = com.google.android.material.chip.ChipGroup(context).apply {
                     layoutParams = fullWidth().apply { topMargin = dp(10) }
                     isClickable = false
+                    chipSpacingHorizontal = dp(8)
+                    chipSpacingVertical = dp(8)
                 }
-                earned.forEach { badge ->
-                    flow.addView(com.google.android.material.chip.Chip(context).apply {
-                        text = "${badge.emoji} ${badge.title}"
-                        isClickable = false
-                        isCheckable = false
-                    })
-                }
+                earned.forEach { badge -> flow.addView(ribbonView(context, badge)) }
                 badgeBox.addView(flow)
             }
             if (viewModel.canAwardBadges) {
@@ -270,7 +266,7 @@ fun showAthleteProfile(context: Context, owner: LifecycleOwner, row: Leaderboard
                         val chosen = BooleanArray(BADGES.size) { BADGES[it].id in ids }
                         MaterialAlertDialogBuilder(context)
                             .setTitle("Badges for ${row.name}")
-                            .setMultiChoiceItems(BADGES.map { "${it.emoji} ${it.title}" }.toTypedArray(), chosen) { _, i, on -> chosen[i] = on }
+                            .setMultiChoiceItems(BADGES.map { it.title }.toTypedArray(), chosen) { _, i, on -> chosen[i] = on }
                             .setPositiveButton("Save") { _, _ ->
                                 val picked = BADGES.filterIndexed { i, _ -> chosen[i] }.map { it.id }
                                 owner.lifecycleScope.launch {

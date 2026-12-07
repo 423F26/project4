@@ -11,20 +11,24 @@ import com.google.firebase.firestore.SetOptions
  */
 data class PublicProfile(val featuredLift: String = "", val badges: List<String> = emptyList())
 
-/** A badge someone can have on their profile. [id] is what's saved; change the title or emoji freely. */
-data class Badge(val id: String, val emoji: String, val title: String)
+/**
+ * A badge someone can have on their profile, shown as a colored ribbon with a white symbol and its
+ * title. [id] is what's saved; change the title, color or symbol freely. [symbol] is one of
+ * star, check, flag, weight, trophy (ui/Ribbons.kt on Android, SF Symbols on iPhone).
+ */
+data class Badge(val id: String, val title: String, val color: Long, val symbol: String)
 
 /**
  * Every badge staff can award, in display order. Placeholders until we decide what badges are for:
- * add, rename or remove entries here and in the iPhone app's Badges list (same ids). An id that's
+ * add, rename or remove entries here and in the iPhone app's badges list (same ids). An id that's
  * removed here just stops showing.
  */
 val BADGES = listOf(
-    Badge("founder", "🐾", "Founding member"),
-    Badge("verified", "✅", "Verified lifts"),
-    Badge("captain", "🧢", "Team captain"),
-    Badge("club1000", "🏋️", "1,000 lb club"),
-    Badge("top10", "🏆", "Top 10")
+    Badge("founder", "Founding member", 0xFFC9A227, "star"),
+    Badge("verified", "Verified lifts", 0xFF2E7D32, "check"),
+    Badge("captain", "Team captain", 0xFF1565C0, "flag"),
+    Badge("club1000", "1,000 lb club", 0xFFC62828, "weight"),
+    Badge("top10", "Top 10", 0xFF6A1B9A, "trophy")
 )
 
 object PublicProfiles {

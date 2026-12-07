@@ -34,11 +34,16 @@ object CloudErrors {
         _messages.postValue(Event(describe(what, error)))
     }
 
+    /** Shows [message] as is (e.g. "That Pack no longer exists"). */
+    fun tell(message: String) {
+        _messages.postValue(Event(message))
+    }
+
     fun describe(what: String, error: Throwable): String = when ((error as? FirebaseFirestoreException)?.code) {
         FirebaseFirestoreException.Code.PERMISSION_DENIED -> "You don't have permission to $what."
         FirebaseFirestoreException.Code.UNAVAILABLE -> "Couldn't $what. Check your connection."
         FirebaseFirestoreException.Code.NOT_FOUND -> "Couldn't $what. It may have been deleted."
-        else -> (error as? TeamException)?.message ?: "Couldn't $what. Try again."
+        else -> (error as? TeamException)?.message ?: (error as? PackException)?.message ?: "Couldn't $what. Try again."
     }
 }
 

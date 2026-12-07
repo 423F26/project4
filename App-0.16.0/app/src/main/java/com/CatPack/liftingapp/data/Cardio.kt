@@ -114,6 +114,82 @@ object Cardio {
     fun describe(meters: Double, seconds: Long, unit: DistanceUnit): String =
         "${formatDistance(meters, unit)} in ${formatDuration(seconds)} (${formatPace(meters, seconds, unit)})"
 
+    // --- Calories (0.16) ---
+
+    /**
+     * Estimated calories for one cardio set, or null without a body weight, distance or time.
+     *
+     * Runs and walks use the ACSM metabolic equations (oxygen use from speed, 1 L O2 ≈ 5 kcal):
+     *   walking (up to 100 m/min):  VO2 = 0.1 × speed + 3.5  mL/kg/min
+     *   running (from 134 m/min):   VO2 = 0.2 × speed + 3.5
+     * blended in between, since a slow jog and a fast walk cost about the same. Bikes use the
+     * Compendium of Physical Activities METs by speed; the rest (row, swim, elliptical, stairs and
+     * custom cardio) a typical MET for the time spent. kcal = MET × kg × hours. Flat ground and an
+     * average person are assumed, so treat it as an estimate (about ±15%), not an exact number.
+     * The iPhone app has the same function (Cardio.calories in Model/Cardio.swift).
+     */
+    fun calories(exercise: String, meters: Double, seconds: Long, bodyWeightLb: Float): Int? {
+        if (bodyWeightLb <= 0f || seconds <= 0L) return null
+        val kg = bodyWeightLb * 0.45359237
+        val minutes = seconds / 60.0
+        val speed = meters / minutes                     // meters per minute
+        fun fromVo2(vo2: Double) = vo2 * kg * minutes / 1000.0 * 5.0
+        fun fromMet(met: Double) = met * kg * minutes / 60.0
+        val kcal = when (calorieKind(exercise)) {
+            "foot" -> {
+                if (meters <= 0.0) return null
+                val walk = fromVo2(0.1 * speed + 3.5)
+                val run = fromVo2(0.2 * speed + 3.5)
+                when {
+                    speed <= 100.0 -> walk
+                    speed >= 134.0 -> run
+                    else -> walk + (run - walk) * (speed - 100.0) / 34.0
+                }
+            }
+            "bike" -> {
+                if (meters <= 0.0) return null
+                val mph = speed * 60.0 / 1609.344
+                fromMet(when {
+                    mph < 10 -> 4.0
+                    mph < 12 -> 6.8
+                    mph < 14 -> 8.0
+                    mph < 16 -> 10.0
+                    mph < 20 -> 12.0
+                    else -> 15.8
+                })
+            }
+            "row" -> fromMet(7.0)
+            "swim" -> fromMet(7.0)
+            "elliptical" -> fromMet(5.0)
+            "stairs" -> fromMet(9.0)
+            else -> fromMet(6.0)
+        }
+        return kcal.roundToLong().toInt().takeIf { it > 0 }
+    }
+
+    /** Which calorie estimate fits [exercise]: "foot" (run, walk, jog, hike), "bike", "row", "swim", "elliptical", "stairs" or "other". */
+    fun calorieKind(exercise: String): String {
+        val k = exercise.lowercase().filter { it in 'a'..'z' }
+        return when {
+            listOf("run", "jog", "walk", "hike", "sprint").any { it in k } -> "foot"
+            listOf("bike", "cycl", "spin", "ride").any { it in k } -> "bike"
+            "row" in k -> "row"
+            "swim" in k -> "swim"
+            "ellip" in k -> "elliptical"
+            "stair" in k || "step" in k -> "stairs"
+            else -> "other"
+        }
+    }
+
+    /** "≈430 kcal". */
+    fun formatCalories(kcal: Int): String = "≈${String.format(Locale.US, "%,d", kcal)} kcal"
+
+    /** describe() plus " · ≈430 kcal" when there's a body weight to estimate from. */
+    fun describeWithCalories(exercise: String, meters: Double, seconds: Long, unit: DistanceUnit, bodyWeightLb: Float): String {
+        val kcal = calories(exercise, meters, seconds, bodyWeightLb)
+        return describe(meters, seconds, unit) + (kcal?.let { " · ${formatCalories(it)}" } ?: "")
+    }
+
     /** The fastest set (lowest pace) among [sets], ties going to the earlier one; non-cardio sets are skipped. */
     fun fastest(sets: List<LiftEntry>): LiftEntry? =
         sets.filter { it.isCardio && it.distanceMeters > 0.0 && it.durationSeconds > 0L }

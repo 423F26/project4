@@ -26,6 +26,10 @@ import com.example.liftingapp.data.Follower
 import com.example.liftingapp.data.Follows
 import com.example.liftingapp.data.PublicProfile
 import com.example.liftingapp.data.PublicProfiles
+import com.example.liftingapp.data.Pack
+import com.example.liftingapp.data.PackMember
+import com.example.liftingapp.data.PackRef
+import com.example.liftingapp.data.Packs
 import com.example.liftingapp.data.AccountWorkouts
 import com.example.liftingapp.data.FriendInbox
 import com.example.liftingapp.data.Friends
@@ -75,6 +79,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
@@ -358,7 +363,7 @@ class LiftViewModel(application: Application) : AndroidViewModel(application) {
      * A team ranks its own roster (already loaded for the Log tab, so no extra reads). General
      * ranks everyone's published General rows, sorted by the server.
      */
-    val leaderboard: LiveData<LeaderboardState> = combine(
+    private val scopeBoard: Flow<LeaderboardState> =
         when (scope) {
             is Scope.Team ->
                 combine(athleteState.filterNotNull(), leaderboardExercise, rankByMode) { list, exercise, rankBy ->
@@ -374,7 +379,67 @@ class LiftViewModel(application: Application) : AndroidViewModel(application) {
                                 emit(LeaderboardState(exercise, rankBy, emptyList()))
                             }
                     }
-        },
+        }
+
+    // --- Packs (data/Packs.kt): groups any athlete can make, joined with a code ---
+
+    /** The Packs you're in, for the chips on the Leaderboard tab. */
+    val packs: LiveData<List<PackRef>> = Packs.mine(uid)
+        .catch { report("load your Packs", it); emit(emptyList()) }
+        .asLiveData()
+
+    /** The Pack whose leaderboard is showing, or null for the usual board. */
+    private val selectedPackId = MutableStateFlow<String?>(null)
+    val currentPackId: String? get() = selectedPackId.value
+    fun selectPack(packId: String?) { selectedPackId.value = packId }
+
+    /** A Pack ranks its members by their General use lifts (their General leaderboard rows). */
+    private fun packBoard(packId: String): Flow<LeaderboardState> =
+        combine(Packs.memberUids(packId), leaderboardExercise, rankByMode) { uids, exercise, rankBy -> Triple(uids, exercise, rankBy) }
+            .flatMapLatest { (uids, exercise, rankBy) ->
+                flow { emit(LeaderboardState(exercise, rankBy, generalLeaderboard(Packs.boardEntries(uids), exercise, rankBy, uid))) }
+            }
+            .catch {
+                report("load the Pack leaderboard", it)
+                emit(LeaderboardState(leaderboardExercise.value, rankByMode.value, emptyList()))
+            }
+
+    suspend fun createPack(name: String): Pack? =
+        runCatching { Packs.create(uid, myName, name) }.onFailure { report("make the Pack", it) }.getOrNull()
+
+    suspend fun joinPack(code: String): Pack? =
+        runCatching { Packs.join(uid, myName, code) }.onFailure { report("join the Pack", it) }.getOrNull()
+
+    /** The Pack's details, or null (and it's cleared from your list) if it's gone or you were removed. */
+    suspend fun packDetails(packId: String): Pack? {
+        val pack = runCatching { Packs.get(packId) }.onFailure { report("load the Pack", it) }.getOrElse { return null }
+        if (pack == null) {
+            runCatching { Packs.leave(uid, packId) }
+            if (selectedPackId.value == packId) selectedPackId.value = null
+            CloudErrors.tell("That Pack no longer exists, or you were removed from it.")
+        }
+        return pack
+    }
+
+    suspend fun packMembers(packId: String): List<PackMember>? =
+        runCatching { Packs.members(packId) }.onFailure { report("load the Pack's members", it) }.getOrNull()
+
+    fun leavePack(packId: String) {
+        if (selectedPackId.value == packId) selectedPackId.value = null
+        inBackground("leave the Pack") { Packs.leave(uid, packId) }
+    }
+
+    fun deletePack(pack: Pack) {
+        if (selectedPackId.value == pack.id) selectedPackId.value = null
+        inBackground("delete the Pack") { Packs.delete(uid, pack) }
+    }
+
+    fun removePackMember(packId: String, memberUid: String) {
+        inBackground("remove them from the Pack") { Packs.removeMember(packId, memberUid) }
+    }
+
+    val leaderboard: LiveData<LeaderboardState> = combine(
+        selectedPackId.flatMapLatest { packId -> if (packId == null) scopeBoard else packBoard(packId) },
         blockedUids
     ) { state, blocked ->
         // People you blocked don't show on your leaderboards.

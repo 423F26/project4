@@ -57,6 +57,14 @@ object CloudPaths {
     fun teamSecret(teamId: String): DocumentReference = db.collection("teamSecrets").document(teamId)
     fun joinCode(code: String): DocumentReference = db.collection("joinCodes").document(code)
 
+    /** Packs (0.16, data/Packs.kt): groups any athlete can make, joined with a code. */
+    fun packs(): CollectionReference = db.collection("packs")
+    fun pack(packId: String): DocumentReference = packs().document(packId)
+    fun packMembers(packId: String): CollectionReference = pack(packId).collection("members")
+    /** Code -> pack, for joining (looked up one code at a time, never listed). */
+    fun packCode(code: String): DocumentReference = db.collection("packCodes").document(code)
+    /** The packs this person is in (an index for the Leaderboard tab; it grants nothing). */
+    fun myPacks(uid: String): CollectionReference = user(uid).collection("packs")
     fun board(): CollectionReference = db.collection("generalBoard")
     fun boardEntry(ownerUid: String, athleteId: String): DocumentReference = board().document("${ownerUid}_$athleteId")
 

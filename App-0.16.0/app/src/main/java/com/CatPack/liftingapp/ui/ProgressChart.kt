@@ -250,7 +250,7 @@ fun LineChart.showProgress(entries: List<LiftEntry>, range: ChartRange): Progres
 }
 
 /** Header numbers for a cardio chart: the fastest pace in view, the distance covered, and the pace change. */
-data class CardioSummary(val fastest: CardioDay, val totalMeters: Double, val sessions: Int, val paceChange: Double?, val since: String)
+data class CardioSummary(val fastest: CardioDay, val totalMeters: Double, val sessions: Int, val paceChange: Double?, val since: String, val startMillis: Long = 0L)
 
 /**
  * Plots one athlete's pace for one cardio exercise (a run, ride, ...): one point per day (that
@@ -335,7 +335,8 @@ fun LineChart.showCardioProgress(entries: List<LiftEntry>, range: ChartRange, un
         totalMeters = window.totalMeters,
         sessions = entries.count { it.isCardio && localDay(it.date) >= start },
         paceChange = if (points.size >= 2) last.pace(unit) - first.pace(unit) else null,
-        since = dayFormat("MMM d").formatDay(first.day)
+        since = dayFormat("MMM d").formatDay(first.day),
+        startMillis = entries.filter { it.isCardio && localDay(it.date) >= start }.minOfOrNull { it.date } ?: 0L
     )
 }
 

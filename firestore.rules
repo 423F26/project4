@@ -94,6 +94,12 @@ service cloud.firestore {
         allow read, delete: if staffRemoving(userId);
       }
 
+      // The Packs this person is in (just an index for the Leaderboard tab; it grants nothing).
+      match /packs/{packId} {
+        allow read, write: if signedIn() && userId == me();
+        allow read, delete: if staffRemoving(userId);
+      }
+
       match /following/{targetId} {
         allow read: if signedIn() && userId == me();
         allow get: if signedIn() && targetId == me()
@@ -137,6 +143,49 @@ service cloud.firestore {
         (userId == me() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['featuredLift']))
         || (isStaff() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['badges'])));
       allow delete: if signedIn() && (userId == me() || staffRemoving(userId));
+    }
+
+    // Packs (0.16): groups any athlete can make for friends and family, joined with a code.
+    // Members (and the owner) can read the Pack, including its code, and who's in it. You join by
+    // writing your own member doc holding the Pack's current code. The owner can remove anyone or
+    // delete the Pack. Leaderboards come from members' public generalBoard rows, so nothing here
+    // exposes lifts.
+    match /packs/{packId} {
+      function packPath() { return /databases/$(database)/documents/packs/$(packId); }
+      function inPack() { return exists(/databases/$(database)/documents/packs/$(packId)/members/$(me())); }
+      allow read: if signedIn() && (inPack() || resource.data.ownerUid == me() || isStaff());
+      allow create: if signedIn() && request.resource.data.ownerUid == me()
+        && request.resource.data.name is string && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 40
+        && request.resource.data.code is string && request.resource.data.code.size() == 8;
+      allow update: if signedIn() && resource.data.ownerUid == me() && request.resource.data.ownerUid == me()
+        && request.resource.data.name is string && request.resource.data.name.size() <= 40;
+      allow delete: if signedIn() && (resource.data.ownerUid == me() || staffRemoving(resource.data.ownerUid));
+
+      match /members/{memberId} {
+        allow read: if signedIn() && (inPack() || isStaff());
+        allow create: if signedIn() && memberId == me()
+          && request.resource.data.name is string && request.resource.data.name.size() <= 100
+          && (
+            (exists(packPath()) && request.resource.data.code == get(packPath()).data.code)
+            || (existsAfter(packPath()) && getAfter(packPath()).data.ownerUid == me())
+          );
+        allow update: if false;
+        allow delete: if signedIn() && (memberId == me()
+          || (exists(packPath()) && get(packPath()).data.ownerUid == me())
+          || staffRemoving(memberId));
+      }
+    }
+
+    // Pack code -> Pack, for joining. One exact code at a time; never listable.
+    match /packCodes/{code} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if signedIn() && request.resource.data.ownerUid == me()
+        && existsAfter(/databases/$(database)/documents/packs/$(request.resource.data.packId))
+        && getAfter(/databases/$(database)/documents/packs/$(request.resource.data.packId)).data.ownerUid == me();
+      allow update: if false;
+      allow delete: if signedIn() && (resource.data.ownerUid == me() || staffRemoving(resource.data.ownerUid));
     }
 
     // How many people follow {userId}. Any signed-in user can read it. A count only moves by one,

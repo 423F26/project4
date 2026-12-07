@@ -179,7 +179,10 @@ class WorkoutSessionActivity : AppCompatActivity() {
             val bubble = ItemLoggedSetBinding.inflate(layoutInflater, list, false)
             val number = setIndex + 1
             bubble.setNumber.text = "Set $number"
-            bubble.setText.text = set.describe(unit)
+            val weight = athlete?.bodyWeightLb ?: 0f
+            bubble.setText.text =
+                if (set.isCardio) Cardio.describeWithCalories(set.exercise, set.distanceMeters, set.durationSeconds, unit, weight)
+                else set.describe(unit)
             bubble.editButton.isVisible = canEdit
             bubble.editButton.contentDescription = "Edit set $number of ${exercise.name}"
             TooltipCompat.setTooltipText(bubble.editButton, "Edit set $number")
@@ -236,7 +239,7 @@ class WorkoutSessionActivity : AppCompatActivity() {
         if (viewModel.isCardio(exercise.name)) {
             showLogCardioDialog(this, who, exercise.name, subtitle = "Today's plan: $prescription") { meters, seconds, unit ->
                 viewModel.logCardio(index, meters, seconds, unit)
-                showMessage("Logged ${exercise.name} ${Cardio.describe(meters, seconds, unit)} for ${who.name.firstName()}")
+                showMessage("Logged ${exercise.name} ${Cardio.describeWithCalories(exercise.name, meters, seconds, unit, who.bodyWeightLb)} for ${who.name.firstName()}")
             }
             return
         }
