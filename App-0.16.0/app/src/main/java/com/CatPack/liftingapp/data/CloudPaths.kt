@@ -38,7 +38,13 @@ object CloudPaths {
 
     fun following(uid: String): CollectionReference = user(uid).collection("following")
     fun followerCount(uid: String): DocumentReference = db.collection("followerCounts").document(uid)
+    /** profiles/{uid}: featured lift and badges, readable by anyone signed in (PublicProfiles.kt). */
+    fun profile(uid: String): DocumentReference = db.collection("profiles").document(uid)
     fun followers(uid: String): CollectionReference = db.collection("followers").document(uid).collection("people")
+    /** Reports filed from profiles (data/Safety.kt); only staff can read them. */
+    fun reports(): CollectionReference = db.collection("reports")
+    /** Who [uid] blocked (private to them). */
+    fun blocked(uid: String): CollectionReference = user(uid).collection("blocked")
     fun removedAccount(uid: String): DocumentReference = db.collection("removedAccounts").document(uid)
 
     fun accountWorkouts(uid: String): CollectionReference = user(uid).collection("workouts")
@@ -51,6 +57,14 @@ object CloudPaths {
     fun teamSecret(teamId: String): DocumentReference = db.collection("teamSecrets").document(teamId)
     fun joinCode(code: String): DocumentReference = db.collection("joinCodes").document(code)
 
+    /** Packs (0.16, data/Packs.kt): groups any athlete can make, joined with a code. */
+    fun packs(): CollectionReference = db.collection("packs")
+    fun pack(packId: String): DocumentReference = packs().document(packId)
+    fun packMembers(packId: String): CollectionReference = pack(packId).collection("members")
+    /** Code -> pack, for joining (looked up one code at a time, never listed). */
+    fun packCode(code: String): DocumentReference = db.collection("packCodes").document(code)
+    /** The packs this person is in (an index for the Leaderboard tab; it grants nothing). */
+    fun myPacks(uid: String): CollectionReference = user(uid).collection("packs")
     fun board(): CollectionReference = db.collection("generalBoard")
     fun boardEntry(ownerUid: String, athleteId: String): DocumentReference = board().document("${ownerUid}_$athleteId")
 

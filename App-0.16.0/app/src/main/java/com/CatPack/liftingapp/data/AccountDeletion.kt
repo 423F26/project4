@@ -47,7 +47,10 @@ object AccountDeletion {
         AccountWorkouts.deleteAll(uid)
         FriendInbox.deleteAll(uid)
         runCatching { Follows.clearFollowers(uid) }
+        runCatching { Blocks.deleteAll(uid) }
         runCatching { CloudPaths.followerCount(uid).delete().awaitResult() }
+        runCatching { PublicProfiles.delete(uid) }
+        runCatching { Packs.removeAllFor(uid) }
         runCatching { CloudPaths.avatar(uid).delete().awaitResult() }
         CloudPaths.user(uid).delete().awaitResult()
         Avatars.forget(uid)

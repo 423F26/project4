@@ -44,6 +44,39 @@
         app:drawableStartCompat="@drawable/ic_group"
         app:drawableTint="?attr/colorOnSurfaceVariant" />
 
+    <!-- Packs (0.16): the usual board, then each Pack you're in, then "+ Pack" (ui/LeaderboardTab.kt). -->
+    <HorizontalScrollView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:clipToPadding="false"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:scrollbars="none">
+
+        <com.google.android.material.chip.ChipGroup
+            android:id="@+id/packChips"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            app:singleLine="true"
+            app:singleSelection="true"
+            app:selectionRequired="true" />
+    </HorizontalScrollView>
+
+    <!-- With a Pack picked: its code and members (tap for details, leave or delete). -->
+    <TextView
+        android:id="@+id/packInfo"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="16dp"
+        android:layout_marginEnd="16dp"
+        android:background="?attr/selectableItemBackground"
+        android:minHeight="32dp"
+        android:gravity="center_vertical"
+        android:textAppearance="@style/TextAppearance.Lifting.Caption"
+        android:textColor="?attr/colorPrimary"
+        android:visibility="gone" />
+
     <!-- Looks like the other dropdowns; opens the searchable exercise picker -->
     <TextView
         android:id="@+id/boardExerciseField"

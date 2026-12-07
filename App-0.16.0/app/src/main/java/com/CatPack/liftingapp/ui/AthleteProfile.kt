@@ -13,6 +13,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.example.liftingapp.LiftViewModel
 import com.example.liftingapp.R
+import com.example.liftingapp.data.BADGES
 import com.example.liftingapp.data.BestSet
 import com.example.liftingapp.data.LeaderboardRow
 import com.google.android.material.button.MaterialButton
@@ -30,8 +31,11 @@ import com.google.android.material.R as MaterialR
  * first, with the best set, its date, estimated max and × body weight. It shows only what the
  * leaderboard already shares, so privacy settings carry over.
  *
- * Coaches (on their team) and staff (on General) also get Remove on each lift, for fake entries
- * like a 4,000 lb bench: it deletes the set that made that best (data/Moderation.kt).
+ * Badges (awarded by staff) show under the name, and the summary features the lift the person
+ * chose (Choose featured lift, on their own profile), or their strongest (data/PublicProfiles.kt).
+ *
+ * Everyone gets Remove on their own lifts; coaches (on their team) and staff (on General) also get
+ * it on other people's, for fake entries like a 4,000 lb bench (data/Moderation.kt).
  */
 fun showAthleteProfile(context: Context, owner: LifecycleOwner, row: LeaderboardRow, viewModel: LiftViewModel, onMessage: (String) -> Unit) {
     fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), context.resources.displayMetrics).toInt()
@@ -125,6 +129,43 @@ fun showAthleteProfile(context: Context, owner: LifecycleOwner, row: Leaderboard
         }
     }
 
+    // --- Report and Block (anyone but yourself; Block needs an account) ---
+    if (!row.isMine) {
+        val actions = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(6), 0, 0)
+        }
+        fun small(label: String, onClick: () -> Unit) = TextView(context).apply {
+            text = label
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextColor(muted)
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            setOnClickListener { onClick() }
+        }
+        actions.addView(small("Report") { showReportDialog(context, row, viewModel, onMessage) })
+        if (account != null) {
+            actions.addView(small("Block") {
+                MaterialAlertDialogBuilder(context)
+                    .setTitle("Block ${row.name}?")
+                    .setMessage("They won't show on your leaderboards, and they can't send you workouts. You'll also unfollow them. They aren't told. You can unblock them in Account & settings.")
+                    .setPositiveButton("Block") { _, _ -> viewModel.block(account, row.name, onMessage) }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            })
+        }
+        column.addView(actions)
+    }
+
+    // --- Badges (profiles/{uid}; staff award them) ---
+    val isMe = account != null && account == viewModel.uid
+    val badgeBox = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        layoutParams = fullWidth()
+    }
+    column.addView(badgeBox)
+
     // --- Max lifts ---
     val bests = row.allBests.entries.sortedWith(compareByDescending<Map.Entry<String, BestSet>> { it.value.e1rm }.thenByDescending { it.value.reps })
     column.addView(text("Max lifts", 20f, ink, bold = true).apply {
@@ -132,31 +173,120 @@ fun showAthleteProfile(context: Context, owner: LifecycleOwner, row: Leaderboard
         setPadding(0, dp(22), 0, dp(8))
     })
 
-    if (bests.isNotEmpty()) {
-        // Summary: how many lifts, the top estimated max, and the strongest lift for their weight.
-        val top = bests.first()
+    // Summary: how many lifts, the featured lift (chosen by them, or their strongest), and the
+    // strongest lift for their weight. Redrawn once their profile loads or they pick a new one.
+    val stats = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        background = card()
+        setPadding(dp(12))
+        layoutParams = fullWidth().apply { bottomMargin = dp(4) }
+    }
+    fun stat(value: String, label: String) = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        addView(text(value, 20f, accent, bold = true).apply { gravity = Gravity.CENTER })
+        addView(text(label, 12f, muted).apply { gravity = Gravity.CENTER })
+    }
+    var featured = ""
+    fun renderStats() {
+        stats.removeAllViews()
+        val chosen = bests.firstOrNull { it.key == featured }
+        val top = chosen ?: bests.first()
         val strongestForWeight = bests.maxByOrNull { it.value.p4p }?.takeIf { row.bodyWeightLb > 0f && it.value.p4p > 0f }
-        val stats = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            background = card()
-            setPadding(dp(12))
-            layoutParams = fullWidth().apply { bottomMargin = dp(10) }
-        }
-        fun stat(value: String, label: String) = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            addView(text(value, 20f, accent, bold = true).apply { gravity = Gravity.CENTER })
-            addView(text(label, 12f, muted).apply { gravity = Gravity.CENTER })
-        }
         stats.addView(stat("${bests.size}", if (bests.size == 1) "lift logged" else "lifts logged"))
-        stats.addView(stat(top.value.maxText(), if (top.value.weight > 0f) "top est. max\n${top.key}" else "best\n${top.key}"))
+        val label = when {
+            chosen != null -> "featured\n${top.key}"
+            top.value.weight > 0f -> "top est. max\n${top.key}"
+            else -> "best\n${top.key}"
+        }
+        stats.addView(stat(top.value.maxText(), label))
         if (strongestForWeight != null) {
             stats.addView(stat(strongestForWeight.value.p4p.timesBodyWeight(), "best for weight\n${strongestForWeight.key}"))
         }
+    }
+
+    if (bests.isNotEmpty()) {
+        renderStats()
         column.addView(stats)
+        if (isMe) {
+            // Your own profile: pick which max lift is shown at the top.
+            column.addView(text("Choose featured lift", 14f, accent).apply {
+                gravity = Gravity.END
+                layoutParams = fullWidth()
+                setPadding(0, dp(2), dp(4), dp(10))
+                setOnClickListener {
+                    val names = bests.map { it.key }
+                    val options = (listOf("Strongest (automatic)") + names).toTypedArray()
+                    val checked = names.indexOf(featured).let { if (it < 0) 0 else it + 1 }
+                    MaterialAlertDialogBuilder(context)
+                        .setTitle("Featured lift")
+                        .setSingleChoiceItems(options, checked) { picker, which ->
+                            picker.dismiss()
+                            val lift = if (which == 0) "" else names[which - 1]
+                            owner.lifecycleScope.launch {
+                                if (viewModel.setFeaturedLift(lift)) {
+                                    featured = lift
+                                    renderStats()
+                                    onMessage(if (lift.isEmpty()) "Your profile shows your strongest lift." else "Your profile now features $lift.")
+                                }
+                            }
+                        }
+                        .setNegativeButton("Cancel", null)
+                        .show()
+                }
+            })
+        } else {
+            stats.layoutParams = fullWidth().apply { bottomMargin = dp(10) }
+        }
     } else {
         column.addView(text("No lifts logged yet.", 15f, muted).apply { layoutParams = fullWidth() })
+    }
+
+    // Badges and the featured lift live in profiles/{uid}; fill them in once it loads.
+    if (account != null) {
+        fun renderBadges(ids: List<String>) {
+            badgeBox.removeAllViews()
+            val earned = BADGES.filter { it.id in ids }
+            if (earned.isNotEmpty()) {
+                val flow = com.google.android.material.chip.ChipGroup(context).apply {
+                    layoutParams = fullWidth().apply { topMargin = dp(10) }
+                    isClickable = false
+                    chipSpacingHorizontal = dp(8)
+                    chipSpacingVertical = dp(8)
+                }
+                earned.forEach { badge -> flow.addView(ribbonView(context, badge)) }
+                badgeBox.addView(flow)
+            }
+            if (viewModel.canAwardBadges) {
+                badgeBox.addView(text(if (earned.isEmpty()) "Award a badge" else "Edit badges", 14f, accent).apply {
+                    gravity = Gravity.CENTER
+                    setPadding(0, dp(8), 0, 0)
+                    setOnClickListener {
+                        val chosen = BooleanArray(BADGES.size) { BADGES[it].id in ids }
+                        MaterialAlertDialogBuilder(context)
+                            .setTitle("Badges for ${row.name}")
+                            .setMultiChoiceItems(BADGES.map { it.title }.toTypedArray(), chosen) { _, i, on -> chosen[i] = on }
+                            .setPositiveButton("Save") { _, _ ->
+                                val picked = BADGES.filterIndexed { i, _ -> chosen[i] }.map { it.id }
+                                owner.lifecycleScope.launch {
+                                    if (viewModel.setBadges(account, picked)) renderBadges(picked)
+                                }
+                            }
+                            .setNegativeButton("Cancel", null)
+                            .show()
+                    }
+                })
+            }
+        }
+        owner.lifecycleScope.launch {
+            val profile = viewModel.publicProfileOf(account) ?: return@launch
+            renderBadges(profile.badges)
+            if (profile.featuredLift != featured && bests.isNotEmpty()) {
+                featured = profile.featuredLift
+                renderStats()
+            }
+        }
     }
 
     val canRemove = viewModel.canRemoveFromBoard(row)
@@ -221,4 +351,29 @@ fun showAthleteProfile(context: Context, owner: LifecycleOwner, row: Leaderboard
     }
 
     dialog.show()
+}
+
+/** Report someone to the CatPack team: a reason and optional details (data/Safety.kt). */
+private fun showReportDialog(context: Context, row: LeaderboardRow, viewModel: LiftViewModel, onMessage: (String) -> Unit) {
+    var reason = 0
+    val details = com.google.android.material.textfield.TextInputEditText(context).apply {
+        hint = "Details (optional)"
+        maxLines = 4
+    }
+    val box = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        val pad = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 24f, context.resources.displayMetrics).toInt()
+        setPadding(pad, 0, pad, 0)
+        addView(details)
+    }
+    MaterialAlertDialogBuilder(context)
+        .setTitle("Report ${row.name}")
+        .setSingleChoiceItems(com.example.liftingapp.data.REPORT_REASONS.toTypedArray(), 0) { _, which -> reason = which }
+        .setView(box)
+        .setPositiveButton("Send report") { _, _ ->
+            viewModel.reportPerson(row, viewModel.currentLeaderboardExercise,
+                com.example.liftingapp.data.REPORT_REASONS[reason], details.text?.toString().orEmpty(), onMessage)
+        }
+        .setNegativeButton("Cancel", null)
+        .show()
 }

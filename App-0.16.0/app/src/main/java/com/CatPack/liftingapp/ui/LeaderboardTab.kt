@@ -16,11 +16,14 @@ import com.example.liftingapp.LiftViewModel
 import com.example.liftingapp.R
 import com.example.liftingapp.data.EXERCISES
 import com.example.liftingapp.data.GeneralBoard
+import com.example.liftingapp.data.JoinCode
+import com.example.liftingapp.data.PackRef
 import com.example.liftingapp.data.LeaderboardRow
 import com.example.liftingapp.data.RankBy
 import com.example.liftingapp.data.Scope
 import com.example.liftingapp.databinding.ItemLeaderboardBinding
 import com.example.liftingapp.databinding.TabLeaderboardBinding
+import com.google.android.material.chip.Chip
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.launch
@@ -49,6 +52,10 @@ class LeaderboardTab(private val owner: LifecycleOwner, private val binding: Tab
     )
 
     private var latest = LeaderboardState(EXERCISES.first(), RankBy.ESTIMATED_MAX, emptyList())
+
+    /** Your Packs, for the chips under the follower count. */
+    private var packList: List<PackRef> = emptyList()
+    private val selectedPack: PackRef? get() = packList.firstOrNull { it.id == viewModel.currentPackId }
 
     init {
         val context = binding.root.context
@@ -93,13 +100,14 @@ class LeaderboardTab(private val owner: LifecycleOwner, private val binding: Tab
         viewModel.leaderboard.observe(owner) { state ->
             latest = state
             showRows()
-            binding.boardSubtitle.text = when (scope) {
-                is Scope.Team -> "Everyone on ${scope.name}"
-                Scope.General ->
-                    if (state.rows.size >= GeneralBoard.LIMIT) "Top ${GeneralBoard.LIMIT} of everyone using the app on their own"
-                    else "Everyone using the app on their own"
-            }
+            showTitles()
         }
+        viewModel.packs.observe(owner) { list ->
+            packList = list
+            if (viewModel.currentPackId != null && list.none { it.id == viewModel.currentPackId }) viewModel.selectPack(null)
+            renderPackChips()
+        }
+        binding.packInfo.setOnClickListener { selectedPack?.let { openPackDetails(it) } }
         viewModel.following.observe(owner) { adapter.submitFollowing(it) }
         viewModel.followerCount.observe(owner) { count ->
             binding.followerCountText.text = when (count) {
@@ -114,6 +122,120 @@ class LeaderboardTab(private val owner: LifecycleOwner, private val binding: Tab
         }
     }
 
+    private fun showTitles() {
+        val scope = viewModel.scope
+        val pack = selectedPack
+        binding.boardTitle.text = when {
+            pack != null -> "${pack.name} Pack"
+            scope is Scope.Team -> "${scope.name} leaderboard"
+            else -> "General leaderboard"
+        }
+        binding.boardSubtitle.text = when {
+            pack != null -> "Ranked by everyone's General use lifts"
+            scope is Scope.Team -> "Everyone on ${scope.name}"
+            latest.rows.size >= GeneralBoard.LIMIT -> "Top ${GeneralBoard.LIMIT} of everyone using the app on their own"
+            else -> "Everyone using the app on their own"
+        }
+    }
+
+    // --- Packs ---
+
+    /** The usual board, each Pack, then "+ Pack". */
+    private fun renderPackChips() {
+        val context = binding.root.context
+        val group = binding.packChips
+        group.setOnCheckedStateChangeListener(null)
+        group.removeAllViews()
+        fun chip(label: String, tag: String?, checkable: Boolean = true) = Chip(context).apply {
+            text = label
+            isCheckable = checkable
+            isCheckedIconVisible = false
+            this.tag = tag
+            id = View.generateViewId()
+        }
+        val scope = viewModel.scope
+        val home = chip(if (scope is Scope.Team) scope.name else "Everyone", null)
+        group.addView(home)
+        var checked = home.id
+        packList.forEach { pack ->
+            val c = chip(pack.name, pack.id)
+            group.addView(c)
+            if (pack.id == viewModel.currentPackId) checked = c.id
+        }
+        group.addView(chip("+ Pack", "add", checkable = false).apply { setOnClickListener { addPack() } })
+        group.check(checked)
+        group.setOnCheckedStateChangeListener { g, ids ->
+            val tag = ids.firstOrNull()?.let { g.findViewById<Chip>(it)?.tag as? String }
+            viewModel.selectPack(tag)
+            showPackInfo()
+            showTitles()
+        }
+        showPackInfo()
+        showTitles()
+    }
+
+    /** "Code K7QX-M4RT · 4 members · details" under the chips while a Pack is picked. */
+    private fun showPackInfo() {
+        val pack = selectedPack
+        binding.packInfo.isVisible = pack != null
+        if (pack == null) return
+        binding.packInfo.text = "Pack details"
+        owner.lifecycleScope.launch {
+            val details = viewModel.packDetails(pack.id) ?: return@launch
+            val members = viewModel.packMembers(pack.id) ?: return@launch
+            if (viewModel.currentPackId != pack.id) return@launch
+            val count = if (members.size == 1) "1 member" else "${members.size} members"
+            binding.packInfo.text = "Code ${JoinCode.display(details.code)} · $count · details"
+        }
+    }
+
+    private fun openPackDetails(ref: PackRef) {
+        val context = binding.root.context
+        owner.lifecycleScope.launch {
+            val pack = viewModel.packDetails(ref.id) ?: return@launch
+            val members = viewModel.packMembers(ref.id) ?: return@launch
+            showPackDetailsDialog(
+                context, pack, members, viewModel.uid,
+                onRemove = { member -> viewModel.removePackMember(pack.id, member.uid); say("Removed ${member.name} from ${pack.name}.") },
+                onLeave = { viewModel.leavePack(pack.id); say("You left ${pack.name}.") },
+                onDelete = { viewModel.deletePack(pack); say("Deleted ${pack.name}.") }
+            )
+        }
+    }
+
+    private fun addPack() {
+        val context = binding.root.context
+        showAddPackDialog(
+            context,
+            onMake = {
+                showPackTextDialog(context, "Make a Pack", "Pack name", "Make", code = false) { name, done ->
+                    owner.lifecycleScope.launch {
+                        val pack = viewModel.createPack(name)
+                        if (pack == null) done("Couldn't make the Pack. Try again.") else {
+                            done(null)
+                            viewModel.selectPack(pack.id)
+                            showNewPackDialog(context, pack)
+                        }
+                    }
+                }
+            },
+            onJoin = {
+                showPackTextDialog(context, "Join a Pack", "Pack code", "Join", code = true) { code, done ->
+                    owner.lifecycleScope.launch {
+                        val pack = viewModel.joinPack(code)
+                        if (pack == null) done("Couldn't join with that code.") else {
+                            done(null)
+                            viewModel.selectPack(pack.id)
+                            say("You joined ${pack.name}.")
+                        }
+                    }
+                }
+            }
+        )
+    }
+
+    private fun say(message: String) = Snackbar.make(binding.root, message, Snackbar.LENGTH_LONG).show()
+
     /** The board filtered by the search field; each row keeps its rank on the full board. */
     private fun showRows() {
         val query = binding.boardSearchInput.text?.toString()?.trim().orEmpty()
@@ -121,7 +243,10 @@ class LeaderboardTab(private val owner: LifecycleOwner, private val binding: Tab
         val shown = if (query.isEmpty()) ranked else ranked.filter { (_, row) -> row.name.contains(query, ignoreCase = true) }
         adapter.submit(latest.rankBy, shown)
         val scope = viewModel.scope
+        val pack = selectedPack
         binding.emptyText.text = when {
+            pack != null && latest.rows.isNotEmpty() -> "No one in ${pack.name} matches \"$query\"."
+            pack != null -> "No one in ${pack.name} has logged ${latest.exercise} in General use yet. (Members who hide from the General leaderboard don't show here.)"
             latest.rows.isNotEmpty() -> when (scope) {
                 is Scope.Team -> "No one on ${scope.name} matches \"$query\"."
                 Scope.General -> "No one matching \"$query\" is on the General leaderboard for ${latest.exercise}."

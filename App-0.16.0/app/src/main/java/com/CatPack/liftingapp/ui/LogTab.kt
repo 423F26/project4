@@ -328,7 +328,11 @@ class LogTab(
         val fastest = summary.fastest.bestSet
         binding.bestMaxText.text = Cardio.formatPace(fastest.distanceMeters, fastest.durationSeconds, unit)
         val sessions = if (summary.sessions == 1) "1 session" else "${summary.sessions} sessions"
-        binding.chartCaption.text = "$sessions · ${Cardio.formatDistance(summary.totalMeters, unit)}"
+        // Calories for the sets in view (needs a body weight; skipped without one).
+        val calories = sets.filter { it.isCardio && it.date >= summary.startMillis }
+            .mapNotNull { Cardio.calories(it.exercise, it.distanceMeters, it.durationSeconds, bodyWeight()) }
+        val burned = if (calories.isEmpty()) "" else " · ${Cardio.formatCalories(calories.sum())}"
+        binding.chartCaption.text = "$sessions · ${Cardio.formatDistance(summary.totalMeters, unit)}$burned"
         val change = summary.paceChange
         if (change == null || change.roundToInt() == 0) {
             binding.changeGroup.visibility = View.INVISIBLE
@@ -341,10 +345,13 @@ class LogTab(
         }
     }
 
-    /** How one set reads in lists and messages: "225 lb × 5" or "3.1 mi in 24:10 (7:48 /mi)". */
+    /** How one set reads in lists and messages: "225 lb × 5" or "3.1 mi in 24:10 (7:48 /mi) · ≈430 kcal". */
     private fun describe(set: LiftEntry): String =
-        if (set.isCardio) Cardio.describe(set.distanceMeters, set.durationSeconds, unit)
+        if (set.isCardio) Cardio.describeWithCalories(set.exercise, set.distanceMeters, set.durationSeconds, unit, bodyWeight())
         else setText(set.weight, set.reps, unit = true)
+
+    /** The selected athlete's body weight (0 = not set, so no calorie estimates). */
+    private fun bodyWeight(): Float = viewModel.selected?.bodyWeightLb ?: 0f
 
     // --- Athletes ---
 

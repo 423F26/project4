@@ -349,6 +349,7 @@ class SettingsPage(
 
     private fun setupExercisesAndData() {
         action(binding.myExercisesRow, R.drawable.ic_checklist, "Your exercises", null) { manageExercises() }
+        action(binding.blockedRow, R.drawable.ic_lock, "Blocked people", "People you blocked from the leaderboard") { manageBlocked() }
         viewModel.legacySummary { summary ->
             if (summary == null) return@legacySummary
             val sets = if (summary.setCount == 1) "1 set" else "${summary.setCount} sets"
@@ -415,6 +416,67 @@ class SettingsPage(
 
     private fun setupAdmin() {
         action(binding.manageAccountsRow, R.drawable.ic_group, "Manage accounts", "Find an account and delete it") { manageAccounts() }
+        action(binding.reportsRow, R.drawable.ic_checklist, "Reports", "What people reported from profiles") { showReports() }
+    }
+
+    /** Staff: open reports, newest first. Tap one to see it and mark it resolved. */
+    private fun showReports() {
+        if (profile?.isStaff != true) return
+        activity.lifecycleScope.launch {
+            val reports = viewModel.loadReports() ?: return@launch
+            if (reports.isEmpty()) {
+                MaterialAlertDialogBuilder(activity).setTitle("Reports").setMessage("No open reports.").setPositiveButton("OK", null).show()
+                return@launch
+            }
+            val labels = reports.map { "${it.targetName}: ${it.reason}\n${it.createdAt.monthDay()} · from ${it.reporterName.ifBlank { "someone" }}" }
+            MaterialAlertDialogBuilder(activity)
+                .setTitle("Reports (${reports.size})")
+                .setItems(labels.toTypedArray()) { _, which -> showReport(reports[which]) }
+                .setPositiveButton("Close", null)
+                .show()
+        }
+    }
+
+    private fun showReport(r: com.example.liftingapp.data.Report) {
+        val where = r.teamId?.let { "A team leaderboard" } ?: "The General leaderboard"
+        val message = buildString {
+            append("Reported: ${r.targetName}\n")
+            append("Reason: ${r.reason}\n")
+            if (r.details.isNotBlank()) append("Details: ${r.details}\n")
+            append("Where: $where${if (r.exercise.isNotBlank()) " (${r.exercise})" else ""}\n")
+            append("From: ${r.reporterName.ifBlank { "someone" }} on ${r.createdAt.monthDay()}\n\n")
+            append("To act on it, open their profile on the leaderboard to remove a fake lift, or delete the account in Manage accounts.")
+        }
+        MaterialAlertDialogBuilder(activity)
+            .setTitle("Report")
+            .setMessage(message)
+            .setPositiveButton("Mark resolved") { _, _ -> viewModel.resolveReport(r) { showReports() } }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    /** Everyone this account blocked; tap one to unblock. */
+    private fun manageBlocked() {
+        val list = viewModel.blocked.value.orEmpty()
+        if (list.isEmpty()) {
+            MaterialAlertDialogBuilder(activity).setTitle("Blocked people")
+                .setMessage("You haven't blocked anyone. Block someone from their profile on the leaderboard.")
+                .setPositiveButton("OK", null).show()
+            return
+        }
+        MaterialAlertDialogBuilder(activity)
+            .setTitle("Blocked people")
+            .setItems(list.map { it.name }.toTypedArray()) { _, which ->
+                val person = list[which]
+                MaterialAlertDialogBuilder(activity)
+                    .setTitle("Unblock ${person.name}?")
+                    .setMessage("They'll show on your leaderboards again. You won't automatically follow them again.")
+                    .setPositiveButton("Unblock") { _, _ -> viewModel.unblock(person) }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            }
+            .setPositiveButton("Close", null)
+            .show()
     }
 
     /** Lists every account (searchable by name or email); picking one asks before deleting it. */

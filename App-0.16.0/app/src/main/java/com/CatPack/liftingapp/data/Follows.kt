@@ -24,9 +24,16 @@ object Follows {
     fun following(uid: String): Flow<Set<String>> =
         CloudPaths.following(uid).changes().map { snapshot -> snapshot.documents.map { it.id }.toSet() }
 
-    /** How many people follow [uid]. Any signed-in user can read this. */
+    /**
+     * How many people follow [uid]: the size of their followers list, so the number always matches
+     * the list (0.16). The old followerCounts/{uid} counter drifted (deleted and blocked accounts
+     * never took their +1 back); it's still written for older app versions but no longer read.
+     */
     fun followerCount(uid: String): Flow<Int> =
-        CloudPaths.followerCount(uid).changes().map { maxOf(0, it.get("count").asInt()) }
+        CloudPaths.followers(uid).changes().map { it.size() }
+
+    /** The same count, once (someone else's profile). */
+    suspend fun followerCountOnce(uid: String): Int = CloudPaths.followers(uid).get().awaitResult().size()
 
     /** Who follows [uid], sorted by name. Any signed-in user can read this. */
     suspend fun followers(uid: String): List<Follower> =
@@ -40,6 +47,9 @@ object Follows {
      */
     suspend fun follow(me: String, target: String, name: String, myName: String) {
         if (me == target) return
+        // Already following (a double tap, or a screen that hadn't caught up): nothing to add, so it
+        // can't count twice.
+        if (CloudPaths.following(me).document(target).get().awaitResult().exists()) return
         val batch = CloudPaths.db.batch()
         batch.set(CloudPaths.following(me).document(target), mapOf("followedAt" to FieldValue.serverTimestamp(), "name" to name))
         batch.set(CloudPaths.followers(target).document(me), mapOf("followedAt" to FieldValue.serverTimestamp(), "name" to myName))
@@ -48,6 +58,11 @@ object Follows {
     }
 
     suspend fun unfollow(me: String, target: String) {
+        if (!CloudPaths.following(me).document(target).get().awaitResult().exists()) {
+            // Not following (any more): just make sure no stray followers entry is left behind.
+            runCatching { CloudPaths.followers(target).document(me).delete().awaitResult() }
+            return
+        }
         val batch = CloudPaths.db.batch()
         batch.delete(CloudPaths.following(me).document(target))
         batch.delete(CloudPaths.followers(target).document(me))
